@@ -10,6 +10,13 @@
   touch-action: none;
   background: radial-gradient(circle at 50% 35%, #172540 0%, #090e1f 100%);
   font-family: 'Fredoka', 'Inter', system-ui, -apple-system, sans-serif;
+  box-sizing: border-box;
+}
+
+.ks3d-stage *,
+.ks3d-stage *::before,
+.ks3d-stage *::after {
+  box-sizing: border-box;
 }
 
 .ks3d-canvas-host {
@@ -52,15 +59,16 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 2px 7px;
-  border-radius: 10px;
-  background: rgba(12, 18, 34, 0.84);
-  border: 1.5px solid rgba(250, 204, 21, 0.55);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  gap: 1.5px;
+  max-width: 106px;
+  padding: 2px 6px;
+  border-radius: 9px;
+  background: rgba(12, 18, 34, 0.86);
+  border: 1.5px solid rgba(250, 204, 21, 0.58);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(3px);
   color: #fef9c3;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
   line-height: 1.1;
   white-space: nowrap;
@@ -74,20 +82,31 @@
 
 .ks-plot-tag.affordable {
   border-color: #4ade80;
-  background: rgba(11, 32, 22, 0.9);
-  box-shadow: 0 0 10px rgba(74, 222, 128, 0.35), 0 3px 8px rgba(0, 0, 0, 0.5);
+  background: rgba(10, 34, 22, 0.92);
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.42), 0 3px 8px rgba(0, 0, 0, 0.52);
+  animation: ksPlotReady 2.1s infinite ease-in-out;
+}
+
+@keyframes ksPlotReady {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(74, 222, 128, 0.34), 0 3px 8px rgba(0, 0, 0, 0.52);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(74, 222, 128, 0.65), 0 3px 10px rgba(0, 0, 0, 0.52);
+  }
 }
 
 .ks-plot-tag.selected {
   border-color: #38bdf8;
-  background: rgba(10, 32, 54, 0.94);
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+  background: rgba(10, 32, 54, 0.95);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.62);
   transform: translate(-50%, -108%) scale(1.08);
+  animation: none;
 }
 
 .ks-plot-tag.stronghold {
   border-color: #f59e0b;
-  background: rgba(34, 20, 8, 0.9);
+  background: rgba(38, 22, 8, 0.92);
 }
 
 .ks-plot-tag.maxed {
@@ -100,6 +119,9 @@
   display: flex;
   align-items: center;
   gap: 3px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ks-plot-pour-track {
@@ -248,6 +270,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px;
+  width: 100%;
+  min-width: 0;
   pointer-events: none;
 }
 
@@ -255,6 +279,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   pointer-events: none;
 }
 
@@ -262,36 +287,37 @@
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3.5px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(20, 29, 52, 0.88) 0%, rgba(10, 15, 30, 0.92) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(20, 29, 52, 0.9) 0%, rgba(10, 15, 30, 0.94) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(5px);
   color: #f8fafc;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   line-height: 1;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ks-gold-pill {
-  border-color: rgba(250, 204, 21, 0.72);
+  border-color: rgba(250, 204, 21, 0.78);
   color: #fde047;
-  background: linear-gradient(180deg, rgba(58, 42, 10, 0.9) 0%, rgba(28, 20, 6, 0.94) 100%);
+  background: linear-gradient(180deg, rgba(58, 42, 10, 0.92) 0%, rgba(28, 20, 6, 0.95) 100%);
 }
 
 .ks-base-pill {
-  gap: 5px;
-  border-color: rgba(96, 165, 250, 0.6);
+  gap: 4px;
+  border-color: rgba(96, 165, 250, 0.65);
   padding: 0 7px;
 }
 
 .ks-base-pill.shielded {
   border-color: #facc15;
-  box-shadow: 0 0 12px rgba(250, 204, 21, 0.6);
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.65);
 }
 
 .ks-base-hp-wrap {
@@ -301,14 +327,14 @@
 }
 
 .ks-base-hp-text {
-  font-size: 9px;
+  font-size: 8.8px;
   font-weight: 800;
   color: #e2e8f0;
   line-height: 1;
 }
 
 .ks-base-hp-bar {
-  width: 52px;
+  width: 46px;
   height: 5px;
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.16);
@@ -331,24 +357,26 @@
 }
 
 .ks-wave-pill {
-  border-color: rgba(248, 113, 113, 0.55);
+  border-color: rgba(248, 113, 113, 0.6);
   color: #fecaca;
 }
 
 .ks-endless-btn {
   cursor: pointer;
-  border: 1.5px solid rgba(148, 163, 184, 0.45);
-  background: linear-gradient(180deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.94) 100%);
+  border: 1.5px solid rgba(148, 163, 184, 0.48);
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.95) 100%);
   color: #cbd5e1;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
-  padding: 0 7px;
+  padding: 0 6.5px;
   height: 28px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
   pointer-events: auto;
   transition: all 0.14s ease;
 }
@@ -373,6 +401,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px;
+  width: 100%;
+  min-width: 0;
   pointer-events: none;
 }
 
@@ -383,15 +413,16 @@
   align-items: center;
   gap: 3px;
   height: 24px;
-  padding: 0 7px;
+  padding: 0 6.5px;
   border-radius: 8px;
-  background: rgba(15, 23, 42, 0.84);
+  background: rgba(15, 23, 42, 0.86);
   border: 1.5px solid rgba(255, 255, 255, 0.22);
   color: #e2e8f0;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
   white-space: nowrap;
+  flex-shrink: 0;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
 }
@@ -563,16 +594,19 @@
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
+  justify-content: center;
+  gap: 5px;
+  max-width: calc(100% - 8px);
+  padding: 5.5px 12px;
   border-radius: 999px;
   border: 2px solid #fef08a;
   background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
   color: #fff;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.02em;
+  white-space: nowrap;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
   box-shadow: 0 4px 14px rgba(245, 158, 11, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   animation: ksPulseGlow 1.6s infinite ease-in-out;
@@ -626,23 +660,26 @@
    ========================================================================= */
 .ks-banner {
   position: absolute;
-  top: 40%;
+  top: 28%;
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 6;
   pointer-events: none;
-  padding: 7px 18px;
-  border-radius: 12px;
+  max-width: calc(100% - 20px);
+  padding: 5px 14px;
+  border-radius: 10px;
   background: linear-gradient(90deg, rgba(15, 23, 42, 0.2) 0%, rgba(15, 23, 42, 0.92) 15%, rgba(15, 23, 42, 0.92) 85%, rgba(15, 23, 42, 0.2) 100%);
   border-top: 2px solid #facc15;
   border-bottom: 2px solid #facc15;
   color: #fef08a;
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 900;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
   text-align: center;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
   animation: ksBannerIn 0.25s ease-out;
 }
 
@@ -662,20 +699,20 @@
    ========================================================================= */
 .ks-selected-card {
   position: absolute;
-  bottom: 92px;
+  bottom: 94px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 7px;
+  padding: 6px 9px;
   border-radius: 12px;
-  background: linear-gradient(180deg, rgba(18, 28, 52, 0.95) 0%, rgba(10, 16, 32, 0.97) 100%);
+  background: linear-gradient(180deg, rgba(18, 28, 52, 0.96) 0%, rgba(10, 16, 32, 0.98) 100%);
   border: 1.5px solid #38bdf8;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
-  max-width: 94%;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.58);
+  max-width: calc(100% - 12px);
 }
 
 .ks-selected-info {
@@ -683,6 +720,7 @@
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  flex: 1;
 }
 
 .ks-selected-title {
@@ -690,6 +728,8 @@
   font-weight: 900;
   color: #f8fafc;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ks-selected-sub {
@@ -697,17 +737,20 @@
   font-weight: 700;
   color: #94a3b8;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ks-selected-action {
   cursor: pointer;
-  padding: 5px 10px;
+  flex-shrink: 0;
+  padding: 5px 9px;
   border-radius: 8px;
   border: 1.5px solid #4ade80;
   background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
   color: #fff;
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 900;
   white-space: nowrap;
 }
@@ -721,6 +764,7 @@
 
 .ks-selected-close {
   cursor: pointer;
+  flex-shrink: 0;
   width: 22px;
   height: 22px;
   border-radius: 6px;
@@ -796,8 +840,9 @@
 
 .ks-skill-bar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 5px;
+  width: 100%;
   pointer-events: none;
 }
 
@@ -811,8 +856,9 @@
   align-items: center;
   justify-content: center;
   gap: 1px;
+  min-width: 0;
   height: 54px;
-  padding: 3px 4px;
+  padding: 3px 3px;
   border-radius: 12px;
   background: linear-gradient(180deg, rgba(24, 36, 66, 0.92) 0%, rgba(12, 18, 36, 0.96) 100%);
   border: 1.5px solid rgba(255, 255, 255, 0.24);
@@ -866,11 +912,14 @@
 .ks-skill-label {
   position: relative;
   z-index: 2;
-  font-size: 8.8px;
+  max-width: 100%;
+  font-size: 8.6px;
   font-weight: 900;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.015em;
   text-transform: uppercase;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ks-skill-key {
@@ -952,8 +1001,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 46px 12px 16px;
-  background: rgba(5, 10, 22, 0.72);
+  padding: 46px 10px 14px;
+  background: rgba(5, 10, 22, 0.74);
   backdrop-filter: blur(4px);
   animation: ksFadeIn 0.16s ease-out;
 }
@@ -972,8 +1021,9 @@
   max-width: 386px;
   max-height: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
   border-radius: 18px;
-  padding: 13px 12px 12px;
+  padding: 12px 11px 11px;
   background: linear-gradient(180deg, #1b2847 0%, #0d1428 100%);
   border: 2px solid #f59e0b;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.18);
@@ -983,7 +1033,7 @@
 .ks-modal-panel.decree-mode {
   background: linear-gradient(180deg, #2d1b0c 0%, #160c05 100%);
   border-color: #facc15;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75), 0 0 24px rgba(250, 204, 21, 0.25);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75), 0 0 24px rgba(250, 204, 21, 0.28);
 }
 
 .ks-modal-head {
@@ -991,11 +1041,11 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 9px;
 }
 
 .ks-modal-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 900;
   color: #fde047;
   letter-spacing: 0.03em;
@@ -1003,10 +1053,11 @@
 }
 
 .ks-modal-sub {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   color: #cbd5e1;
   margin-top: 2px;
+  line-height: 1.25;
 }
 
 .ks-modal-close {
@@ -1026,15 +1077,21 @@
 
 .ks-modal-grid {
   display: grid;
-  gap: 8px;
+  gap: 7px;
+  width: 100%;
 }
 
 .ks-modal-grid.cols-2 {
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Balance 3-card modals (Hero Recruit / Altar Picker) so card #3 spans symmetrically */
+.ks-modal-grid.cols-2 > .ks-choice-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .ks-modal-grid.cols-1 {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ks-choice-card {
@@ -1043,13 +1100,16 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px 9px;
+  gap: 3.5px;
+  min-width: 0;
+  width: 100%;
+  padding: 9px 8.5px;
   border-radius: 13px;
-  background: linear-gradient(180deg, rgba(30, 44, 78, 0.9) 0%, rgba(16, 24, 44, 0.96) 100%);
+  background: linear-gradient(180deg, rgba(30, 44, 78, 0.92) 0%, rgba(16, 24, 44, 0.97) 100%);
   border: 1.5px solid rgba(255, 255, 255, 0.22);
   color: #f8fafc;
   font-family: inherit;
+  overflow-wrap: break-word;
   transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
@@ -1072,8 +1132,8 @@
 .ks-choice-card.decree-card {
   flex-direction: row;
   align-items: center;
-  gap: 10px;
-  padding: 10px 11px;
+  gap: 9px;
+  padding: 9.5px 10px;
   background: linear-gradient(135deg, #3b2410 0%, #1e1208 100%);
   border-width: 2px;
 }
@@ -1094,7 +1154,7 @@
 
 .ks-choice-card.rarity-mythic {
   border-color: #facc15;
-  box-shadow: 0 0 18px rgba(250, 204, 21, 0.38);
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.42);
 }
 
 .ks-choice-icon-wrap {
@@ -1114,30 +1174,38 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px;
+  width: 100%;
+  min-width: 0;
 }
 
 .ks-choice-badge {
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 900;
-  padding: 2px 6px;
+  padding: 2px 5.5px;
   border-radius: 999px;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   color: #0f172a;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ks-choice-name {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 900;
   color: #fff;
   line-height: 1.15;
+  min-width: 0;
 }
 
 .ks-choice-desc {
-  font-size: 10px;
+  font-size: 9.8px;
   font-weight: 600;
   color: #cbd5e1;
-  line-height: 1.25;
+  line-height: 1.24;
 }
 
 .ks-choice-cost {

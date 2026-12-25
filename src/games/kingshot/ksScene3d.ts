@@ -392,29 +392,62 @@ function createRoadTexture(biome: Biome3DDef): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = biome.roadBorder;
+    // Boost contrast so roads read as crisp sunlit golden/royal highways in every biome
+    const roadFill =
+      biome.id === 'frost'
+        ? '#C8B08A'
+        : biome.id === 'volcanic'
+          ? '#C89468'
+          : biome.id === 'imperium'
+            ? '#B5A189'
+            : '#E5C687';
+    const borderFill =
+      biome.id === 'frost'
+        ? '#7D6A52'
+        : biome.id === 'volcanic'
+          ? '#6E4630'
+          : biome.id === 'imperium'
+            ? '#C5A059'
+            : '#9F7A46';
+
+    ctx.fillStyle = borderFill;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = biome.roadMain;
+    ctx.fillStyle = roadFill;
     ctx.fillRect(10, 0, w - 20, h);
+
+    // Subtle sunlit center highlight along the medieval highway
+    const roadGrad = ctx.createLinearGradient(10, 0, w - 10, 0);
+    roadGrad.addColorStop(0, 'rgba(0,0,0,0.12)');
+    roadGrad.addColorStop(0.5, 'rgba(255,248,214,0.22)');
+    roadGrad.addColorStop(1, 'rgba(0,0,0,0.12)');
+    ctx.fillStyle = roadGrad;
+    ctx.fillRect(10, 0, w - 20, h);
+
     const rng = seededRand(9012);
-    // Cobblestones
+    // Recessed cobblestone pavers with warm sunlit highlights
     for (let row = 0; row < 16; row++) {
       const y = row * 16;
       const offset = (row % 2) * 10;
       for (let col = 0; col < 5; col++) {
         const x = 14 + col * 20 + offset - 6;
         if (x < 10 || x > w - 26) continue;
-        const shade = rng() > 0.5 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.11)';
+        const shade = rng() > 0.45 ? 'rgba(255,250,224,0.22)' : 'rgba(60,36,12,0.14)';
         ctx.fillStyle = shade;
         ctx.beginPath();
         ctx.roundRect(x, y + 2, 16, 12, 4);
         ctx.fill();
+        ctx.strokeStyle = 'rgba(52,32,12,0.16)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
       }
     }
-    // Crisp side curbs
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    // Crisp curb shadow + golden edge highlight
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(9, 0, 2, h);
     ctx.fillRect(w - 11, 0, 2, h);
+    ctx.fillStyle = 'rgba(255,243,196,0.32)';
+    ctx.fillRect(11, 0, 2, h);
+    ctx.fillRect(w - 13, 0, 2, h);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -439,7 +472,7 @@ function createWaterTexture(biome: Biome3DDef): THREE.CanvasTexture {
       const y = rng() * size;
       const len = 18 + rng() * 44;
       ctx.strokeStyle = foam;
-      ctx.globalAlpha = 0.22 + rng() * 0.28;
+      ctx.globalAlpha = 0.24 + rng() * 0.28;
       ctx.lineWidth = 2 + rng() * 2;
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -447,7 +480,7 @@ function createWaterTexture(biome: Biome3DDef): THREE.CanvasTexture {
       ctx.stroke();
     }
     // Edge foam strips
-    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = 0.45;
     ctx.fillStyle = foam;
     ctx.fillRect(0, 0, 12, size);
     ctx.fillRect(size - 12, 0, 12, size);
@@ -536,18 +569,33 @@ function createPourRingMaterial(colorHex: string): THREE.ShaderMaterial {
 // 3. Shared Geometries & Disposal Helpers
 // ============================================================================
 
-function disposeObject3D(obj: THREE.Object3D, skipGeoms?: Set<THREE.BufferGeometry>): void {
+function disposeObject3D(
+  obj: THREE.Object3D,
+  skipGeoms?: Set<THREE.BufferGeometry>,
+  skipMats?: Set<THREE.Material>
+): void {
+  const seenGeoms = new Set<THREE.BufferGeometry>();
+  const seenMats = new Set<THREE.Material>();
   obj.traverse((child) => {
     const mesh = child as THREE.Mesh;
-    if (mesh.geometry && (!skipGeoms || !skipGeoms.has(mesh.geometry))) {
+    if (
+      mesh.geometry &&
+      !seenGeoms.has(mesh.geometry) &&
+      (!skipGeoms || !skipGeoms.has(mesh.geometry))
+    ) {
+      seenGeoms.add(mesh.geometry);
       mesh.geometry.dispose();
     }
     const mat = mesh.material;
     if (Array.isArray(mat)) {
       for (const m of mat) {
-        disposeMaterial(m);
+        if (m && !seenMats.has(m) && (!skipMats || !skipMats.has(m))) {
+          seenMats.add(m);
+          disposeMaterial(m);
+        }
       }
-    } else if (mat) {
+    } else if (mat && !seenMats.has(mat) && (!skipMats || !skipMats.has(mat))) {
+      seenMats.add(mat);
       disposeMaterial(mat);
     }
   });
@@ -566,12 +614,23 @@ function makeRibbonGeometry(
   yOffset: number,
   uvRepeatPerUnit = 0.28
 ): THREE.BufferGeometry {
-  if (points.length < 2) return new THREE.BufferGeometry();
+  if (!points || points.length < 2) return new THREE.BufferGeometry();
+  // Deduplicate near-coincident points so CatmullRomCurve3 never generates NaN tangents
+  const vecs: THREE.Vector3[] = [];
+  for (const p of points) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+    const v = new THREE.Vector3(p.x, (Number.isFinite(p.y) ? (p.y as number) : 0) + yOffset, p.z);
+    if (vecs.length === 0 || vecs[vecs.length - 1].distanceToSquared(v) > 0.0025) {
+      vecs.push(v);
+    }
+  }
+  if (vecs.length < 2) return new THREE.BufferGeometry();
+
   // Smooth subdivision using CatmullRomCurve3 for graceful medieval curves
-  const vecs = points.map((p) => new THREE.Vector3(p.x, (p.y ?? 0) + yOffset, p.z));
   const curve = new THREE.CatmullRomCurve3(vecs, false, 'catmullrom', 0.35);
   const totalLen = curve.getLength();
-  const segments = Math.max(8, Math.min(80, Math.round(totalLen * 1.4)));
+  if (!Number.isFinite(totalLen) || totalLen < 1e-4) return new THREE.BufferGeometry();
+  const segments = Math.max(8, Math.min(84, Math.round(totalLen * 1.5)));
   const sampled = curve.getPoints(segments);
 
   const positions: number[] = [];
@@ -604,8 +663,9 @@ function makeRibbonGeometry(
 
     if (i < sampled.length - 1) {
       const base = i * 2;
-      indices.push(base, base + 2, base + 1);
-      indices.push(base + 1, base + 2, base + 3);
+      // Winding ordered so face normals point +Y upward toward the top-down camera
+      indices.push(base, base + 1, base + 2);
+      indices.push(base + 1, base + 3, base + 2);
     }
   }
 
@@ -634,6 +694,7 @@ interface PlotVisual {
   standTorus: THREE.Mesh;
   rallyMarker: THREE.Group;
   cacheKey: string;
+  buildBounce: number;
 }
 
 interface StrongholdVisual {
@@ -673,21 +734,30 @@ interface UnitVisual {
   legs: THREE.Object3D[];
   wings: THREE.Object3D[];
   arm: THREE.Object3D | null;
-  shadowDisc: THREE.Mesh | null;
+  shadowDisc: THREE.Object3D | null;
   auraRing: THREE.Mesh | null;
+  hpGroup: THREE.Group | null;
   hpBg: THREE.Mesh | null;
   hpFill: THREE.Mesh | null;
   burnMesh: THREE.Mesh | null;
   stunMesh: THREE.Group | null;
   bodyMaterials: THREE.MeshStandardMaterial[];
   baseColors: THREE.Color[];
+  baseEmissives: THREE.Color[];
+  baseEmissiveIntensities: number[];
   kindKey: string;
+}
+
+interface LightningBeamSegment {
+  core: THREE.Mesh;
+  glow: THREE.Mesh;
 }
 
 interface ProjectileVisual {
   root: THREE.Group;
   kind: string;
-  lightningLine?: THREE.Line;
+  lightningBeams?: LightningBeamSegment[];
+  lightningNodes?: THREE.Mesh[];
 }
 
 interface MeteorVisual {
@@ -733,7 +803,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
   private viewportH: number;
   private zoomTarget = 1.0;
   private zoomCurrent = 1.0;
-  private lookAtCurrent = new THREE.Vector3(0, 0, -1.0);
+  private lookAtCurrent = new THREE.Vector3(0, 0, -0.25);
   private cameraShakeOffset = new THREE.Vector3();
 
   // Lighting & Atmosphere
@@ -773,7 +843,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
   private meteorVisuals = new Map<number, MeteorVisual>();
   private shockwaveVisuals = new Map<number, ShockwaveVisual>();
 
-  // Reusable shared geometries (for pooled entities & coins)
+  // Reusable shared geometries & materials (protected from per-entity disposal!)
   private sharedCoinGeo: THREE.CylinderGeometry;
   private sharedCoinMat: THREE.MeshStandardMaterial;
   private sharedHpBgGeo: THREE.PlaneGeometry;
@@ -781,7 +851,15 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
   private sharedHpBgMat: THREE.MeshBasicMaterial;
   private sharedShadowGeo: THREE.CircleGeometry;
   private sharedShadowMat: THREE.MeshBasicMaterial;
+  private sharedShadowRingGeo: THREE.RingGeometry;
+  private sharedShadowRingMat: THREE.MeshBasicMaterial;
+  private sharedBeamGeo: THREE.CylinderGeometry;
+  private sharedBeamGlowGeo: THREE.CylinderGeometry;
+  private sharedSparkNodeGeo: THREE.OctahedronGeometry;
+  private sharedLightningCoreMat: THREE.MeshBasicMaterial;
+  private sharedLightningGlowMat: THREE.MeshBasicMaterial;
   private sharedGeoms: Set<THREE.BufferGeometry>;
+  private sharedMats: Set<THREE.Material>;
 
   // Math scratch objects (zero GC in render loop)
   private raycaster = new THREE.Raycaster();
@@ -789,14 +867,17 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
   private tmpVec2 = new THREE.Vector2();
   private tmpVec3 = new THREE.Vector3();
   private tmpVec3B = new THREE.Vector3();
+  private tmpVec3C = new THREE.Vector3();
+  private tmpUp = new THREE.Vector3(0, 1, 0);
+  private tmpQuat = new THREE.Quaternion();
   private tmpColorA = new THREE.Color();
   private tmpColorB = new THREE.Color();
   private disposed = false;
 
   constructor(canvas: HTMLCanvasElement, initialWidth?: number, initialHeight?: number) {
     this.canvas = canvas;
-    this.viewportW = Math.max(1, initialWidth || canvas.clientWidth || canvas.width || 420);
-    this.viewportH = Math.max(1, initialHeight || canvas.clientHeight || canvas.height || 740);
+    this.viewportW = Math.max(2, Math.round(initialWidth || canvas.clientWidth || canvas.width || 420));
+    this.viewportH = Math.max(2, Math.round(initialHeight || canvas.clientHeight || canvas.height || 740));
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -809,84 +890,122 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.16;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
-    this.fog = new THREE.Fog(DEFAULT_BIOMES.meadow.fogColor, 55, 130);
+    this.fog = new THREE.Fog(DEFAULT_BIOMES.meadow.fogColor, 76, 170);
     this.scene.fog = this.fog;
 
-    this.camera = new THREE.PerspectiveCamera(46, this.viewportW / this.viewportH, 0.5, 190);
+    this.camera = new THREE.PerspectiveCamera(48, this.viewportW / this.viewportH, 0.5, 220);
 
-    // Rich sunlit medieval lighting rig
-    this.ambientLight = new THREE.AmbientLight('#D6ECFF', 0.62);
+    // Rich warm sunlit medieval lighting rig
+    this.ambientLight = new THREE.AmbientLight('#D6ECFF', 0.68);
     this.scene.add(this.ambientLight);
 
-    this.hemiLight = new THREE.HemisphereLight('#93C5FD', '#5C4A33', 0.78);
-    this.hemiLight.position.set(0, 32, 0);
+    this.hemiLight = new THREE.HemisphereLight('#93C5FD', '#5C4A33', 0.84);
+    this.hemiLight.position.set(0, 34, 0);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight('#FFF4D6', 1.72);
+    this.sunLight = new THREE.DirectionalLight('#FFF4D6', 1.85);
     this.sunLight.position.set(18, 34, 22);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.width = 2048;
     this.sunLight.shadow.mapSize.height = 2048;
-    this.sunLight.shadow.camera.near = 6;
-    this.sunLight.shadow.camera.far = 96;
-    this.sunLight.shadow.camera.left = -24;
-    this.sunLight.shadow.camera.right = 24;
-    this.sunLight.shadow.camera.top = 26;
-    this.sunLight.shadow.camera.bottom = -26;
-    this.sunLight.shadow.bias = -0.0006;
-    this.sunLight.shadow.normalBias = 0.035;
+    this.sunLight.shadow.camera.near = 4;
+    this.sunLight.shadow.camera.far = 110;
+    this.sunLight.shadow.camera.left = -30;
+    this.sunLight.shadow.camera.right = 30;
+    this.sunLight.shadow.camera.top = 32;
+    this.sunLight.shadow.camera.bottom = -32;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.04;
     this.scene.add(this.sunLight);
 
-    this.rimLight = new THREE.DirectionalLight('#93C5FD', 0.42);
-    this.rimLight.position.set(-20, 18, -22);
+    this.rimLight = new THREE.DirectionalLight('#BAE6FD', 0.56);
+    this.rimLight.position.set(-20, 20, -24);
     this.scene.add(this.rimLight);
 
-    this.torchLight = new THREE.PointLight('#FB923C', 0.5, 24, 1.5);
-    this.torchLight.position.set(0, 4.5, 13);
+    this.torchLight = new THREE.PointLight('#FB923C', 0.65, 28, 1.4);
+    this.torchLight.position.set(0, 4.8, 14.5);
     this.scene.add(this.torchLight);
 
     this.scene.add(this.worldGroup);
     this.scene.add(this.dynamicGroup);
     this.scene.add(this.fxGroup);
 
-    // Shared geometries/materials
-    this.sharedCoinGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14);
+    // Shared geometries & materials
+    this.sharedCoinGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.12, 14);
     this.sharedCoinMat = new THREE.MeshStandardMaterial({
-      color: '#FACC15',
-      emissive: '#B45309',
-      emissiveIntensity: 0.35,
-      metalness: 0.75,
-      roughness: 0.22,
+      color: '#FDE047',
+      emissive: '#D97706',
+      emissiveIntensity: 0.45,
+      metalness: 0.78,
+      roughness: 0.2,
     });
     this.sharedHpBgGeo = new THREE.PlaneGeometry(1.3, 0.18);
     this.sharedHpFillGeo = new THREE.PlaneGeometry(1.24, 0.12);
     this.sharedHpBgMat = new THREE.MeshBasicMaterial({
       color: '#0F172A',
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.82,
       depthTest: false,
     });
-    this.sharedShadowGeo = new THREE.CircleGeometry(0.95, 16);
+    this.sharedShadowGeo = new THREE.CircleGeometry(1.0, 18);
     this.sharedShadowGeo.rotateX(-Math.PI / 2);
     this.sharedShadowMat = new THREE.MeshBasicMaterial({
-      color: '#0B1120',
+      color: '#050814',
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.52,
       depthWrite: false,
     });
+    this.sharedShadowRingGeo = new THREE.RingGeometry(0.95, 1.18, 20);
+    this.sharedShadowRingGeo.rotateX(-Math.PI / 2);
+    this.sharedShadowRingMat = new THREE.MeshBasicMaterial({
+      color: '#EF4444',
+      transparent: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.sharedBeamGeo = new THREE.CylinderGeometry(0.065, 0.065, 1.0, 6, 1, true);
+    this.sharedBeamGlowGeo = new THREE.CylinderGeometry(0.18, 0.18, 1.0, 6, 1, true);
+    this.sharedSparkNodeGeo = new THREE.OctahedronGeometry(0.24, 0);
+    this.sharedLightningCoreMat = new THREE.MeshBasicMaterial({
+      color: '#F0F9FF',
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+    });
+    this.sharedLightningGlowMat = new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
     this.sharedGeoms = new Set<THREE.BufferGeometry>([
       this.sharedCoinGeo,
       this.sharedHpBgGeo,
       this.sharedHpFillGeo,
       this.sharedShadowGeo,
+      this.sharedShadowRingGeo,
+      this.sharedBeamGeo,
+      this.sharedBeamGlowGeo,
+      this.sharedSparkNodeGeo,
+    ]);
+    this.sharedMats = new Set<THREE.Material>([
+      this.sharedCoinMat,
+      this.sharedHpBgMat,
+      this.sharedShadowMat,
+      this.sharedShadowRingMat,
+      this.sharedLightningCoreMat,
+      this.sharedLightningGlowMat,
     ]);
 
     this.applyBiomeAtmosphere(DEFAULT_BIOMES.meadow, 0);
-    this.updateCameraPose(0, 0, 1.0);
+    this.updateCameraPose(0, -0.25, 1.0);
   }
 
   // ==========================================================================
@@ -895,8 +1014,11 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
 
   public resize(width: number, height: number): void {
     if (this.disposed) return;
-    this.viewportW = Math.max(1, Math.round(width));
-    this.viewportH = Math.max(1, Math.round(height));
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 2 || height < 2) return;
+    const nextW = Math.max(2, Math.round(width));
+    const nextH = Math.max(2, Math.round(height));
+    this.viewportW = nextW;
+    this.viewportH = nextH;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(this.viewportW, this.viewportH, false);
     this.camera.aspect = this.viewportW / this.viewportH;
@@ -905,24 +1027,36 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
   }
 
   public setZoom(level: number): void {
+    if (!Number.isFinite(level)) return;
     this.zoomTarget = Math.max(0.8, Math.min(1.85, level));
   }
 
   public screenToWorld(nx: number, ny: number): WorldPos2D | null {
-    if (this.disposed) return null;
+    if (this.disposed || !Number.isFinite(nx) || !Number.isFinite(ny)) return null;
     this.camera.updateMatrixWorld();
     this.tmpVec2.set(nx * 2 - 1, 1 - ny * 2);
     this.raycaster.setFromCamera(this.tmpVec2, this.camera);
     const hit = this.raycaster.ray.intersectPlane(this.groundPlane, this.tmpVec3);
-    if (!hit) return null;
+    if (!hit || !Number.isFinite(hit.x) || !Number.isFinite(hit.z)) return null;
     return { x: hit.x, z: hit.z };
   }
 
   public worldToScreen(wx: number, wy: number, wz: number): ProjectedPoint2D {
-    if (this.disposed) return { x: 0, y: 0, visible: false };
+    if (
+      this.disposed ||
+      !Number.isFinite(wx) ||
+      !Number.isFinite(wy) ||
+      !Number.isFinite(wz)
+    ) {
+      return { x: 0, y: 0, visible: false };
+    }
     this.camera.updateMatrixWorld();
     this.tmpVec3.set(wx, wy, wz).project(this.camera);
-    const visible = this.tmpVec3.z >= -1 && this.tmpVec3.z <= 1;
+    const visible =
+      Number.isFinite(this.tmpVec3.x) &&
+      Number.isFinite(this.tmpVec3.y) &&
+      this.tmpVec3.z >= -1 &&
+      this.tmpVec3.z <= 1;
     return {
       x: (this.tmpVec3.x * 0.5 + 0.5) * this.viewportW,
       y: (-this.tmpVec3.y * 0.5 + 0.5) * this.viewportH,
@@ -949,7 +1083,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
         : resolvedBiome.id === 'imperium'
           ? '#1E1B4B'
           : resolvedBiome.waterColor || '#1D74A8';
-    const abyssGeo = new THREE.PlaneGeometry(200, 200);
+    const abyssGeo = new THREE.PlaneGeometry(220, 220);
     abyssGeo.rotateX(-Math.PI / 2);
     const abyssMat = new THREE.MeshStandardMaterial({
       color: abyssColor,
@@ -982,15 +1116,15 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       }
     }
 
-    // 5. Raised 3D Cobblestone / Dirt Road Ribbons
-    this.buildRoads(chapter.routes, resolvedBiome);
+    // 5. Raised 3D Cobblestone / Golden Road Ribbons
+    this.buildRoads(chapter.routes || [], resolvedBiome);
 
     // 6. Crimson Fluttering Rebel Invasion Gates
     const gates: InvasionGate3DDef[] =
       chapter.invasionGates && chapter.invasionGates.length > 0
         ? chapter.invasionGates
-        : chapter.routes
-            .filter((r) => r.length >= 2)
+        : (chapter.routes || [])
+            .filter((r) => r && r.length >= 2)
             .map((r, routeIdx) => {
               const p0 = r[0];
               const p1 = r[1];
@@ -1002,24 +1136,31 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     }
 
     // 7. Decorative 3D Scenery (pines, autumn trees, rocks, crystals, braziers, banners, pillars)
-    for (let i = 0; i < chapter.scenery.length; i++) {
-      this.buildSceneryProp(chapter.scenery[i], resolvedBiome, i);
+    const scenery = chapter.scenery || [];
+    for (let i = 0; i < scenery.length; i++) {
+      this.buildSceneryProp(scenery[i], resolvedBiome, i);
     }
 
     // 8. Biome Weather Particles
     this.buildWeatherSystem(resolvedBiome);
 
-    // Focus torch light near Stronghold
+    // Reset camera smoothly onto new chapter center & focus torch light near Stronghold
+    this.lookAtCurrent.set(0, 0, -0.25);
+    this.updateCameraPose(0, -0.25, this.zoomCurrent);
     this.torchLight.position.set(chapter.stronghold.x, 5.2, chapter.stronghold.z);
   }
 
   public syncAndRender(snapshot: Ks3DSnapshot, dt: number): void {
     if (this.disposed) return;
-    const safeDt = Math.max(0.001, Math.min(0.1, dt || 0.016));
-    const t = snapshot.elapsed;
+    const safeDt = Math.max(0.001, Math.min(0.1, Number.isFinite(dt) && dt > 0 ? dt : 0.016));
+    const t = Number.isFinite(snapshot.elapsed) ? snapshot.elapsed : 0;
 
     // Smooth zoom & atmospheric dusk/night transition
-    if (snapshot.cameraZoom && Math.abs(snapshot.cameraZoom - this.zoomTarget) > 0.001) {
+    if (
+      Number.isFinite(snapshot.cameraZoom) &&
+      snapshot.cameraZoom > 0 &&
+      Math.abs(snapshot.cameraZoom - this.zoomTarget) > 0.001
+    ) {
       this.zoomTarget = Math.max(0.8, Math.min(1.85, snapshot.cameraZoom));
     }
     this.zoomCurrent += (this.zoomTarget - this.zoomCurrent) * Math.min(1, safeDt * 6.5);
@@ -1032,9 +1173,12 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
 
     // Camera gentle tracking + shake
     const gov = snapshot.governor;
-    const trackStrength = this.zoomCurrent > 1.05 ? Math.min(0.55, (this.zoomCurrent - 1.0) * 1.4) : 0.07;
-    const desiredTargetX = Math.max(-6, Math.min(6, gov.x * trackStrength));
-    const desiredTargetZ = Math.max(-7, Math.min(6, -1.0 + gov.z * trackStrength * 0.7));
+    const govX = Number.isFinite(gov.x) ? gov.x : 0;
+    const govZ = Number.isFinite(gov.z) ? gov.z : 0;
+    const trackStrength =
+      this.zoomCurrent > 1.05 ? Math.min(0.55, (this.zoomCurrent - 1.0) * 1.45) : 0.055;
+    const desiredTargetX = Math.max(-5.8, Math.min(5.8, govX * trackStrength));
+    const desiredTargetZ = Math.max(-6.5, Math.min(5.8, -0.25 + govZ * trackStrength * 0.65));
     this.lookAtCurrent.x += (desiredTargetX - this.lookAtCurrent.x) * Math.min(1, safeDt * 5.0);
     this.lookAtCurrent.z += (desiredTargetZ - this.lookAtCurrent.z) * Math.min(1, safeDt * 5.0);
 
@@ -1042,8 +1186,8 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     if (shake > 0.005) {
       this.cameraShakeOffset.set(
         (Math.sin(t * 62) * 0.6 + (Math.random() - 0.5) * 0.8) * shake * 0.9,
-        (Math.cos(t * 53) * 0.5) * shake * 0.45,
-        (Math.sin(t * 47) * 0.5) * shake * 0.7
+        Math.cos(t * 53) * 0.5 * shake * 0.45,
+        Math.sin(t * 47) * 0.5 * shake * 0.7
       );
     } else {
       this.cameraShakeOffset.set(0, 0, 0);
@@ -1055,7 +1199,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
 
     // Sync runtime entities
     this.syncStronghold(snapshot.stronghold, t);
-    this.syncPlots(snapshot.plots, t);
+    this.syncPlots(snapshot.plots, t, safeDt);
     this.syncGovernor(
       snapshot.governor,
       snapshot.heroCustom || snapshot.loadout?.heroCustom,
@@ -1083,13 +1227,8 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     this.clearDynamicEntities();
     if (this.skyTex) this.skyTex.dispose();
     if (this.nightSkyTex) this.nightSkyTex.dispose();
-    this.sharedCoinGeo.dispose();
-    this.sharedCoinMat.dispose();
-    this.sharedHpBgGeo.dispose();
-    this.sharedHpFillGeo.dispose();
-    this.sharedHpBgMat.dispose();
-    this.sharedShadowGeo.dispose();
-    this.sharedShadowMat.dispose();
+    for (const g of this.sharedGeoms) g.dispose();
+    for (const m of this.sharedMats) m.dispose();
     this.renderer.dispose();
   }
 
@@ -1098,12 +1237,15 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
   // ==========================================================================
 
   private updateCameraPose(targetX: number, targetZ: number, zoom: number): void {
-    const aspect = this.viewportW / this.viewportH;
-    // Portrait mobile needs slightly higher/further vantage to keep full [-15..15] width inside frame
-    const portraitBoost = aspect < 0.78 ? (0.78 - aspect) * 28 : 0;
-    const baseDist = (52 + portraitBoost) / zoom;
-    // Heroic isometric pitch (slightly lower angle when zoomed in for cinematic depth)
-    const pitchRad = THREE.MathUtils.degToRad(53.5 - (zoom - 1.0) * 14);
+    const safeZoom = Math.max(0.75, Math.min(1.85, Number.isFinite(zoom) ? zoom : 1.0));
+    const safeAspect = Math.max(0.42, this.viewportW / Math.max(1, this.viewportH));
+    // Guarantee all outer plots (X in [-14..14]) and Stronghold/Gates fit cleanly inside portrait mobile
+    const halfFovTan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    const fitWidthDist = 16.4 / (halfFovTan * safeAspect);
+    const baseDist = Math.max(50.0, fitWidthDist) / safeZoom;
+
+    // Dramatic 3/4 medieval isometric pitch (sweeps even lower on 1.3x zoom for cinematic closeups)
+    const pitchRad = THREE.MathUtils.degToRad(53.0 - (safeZoom - 1.0) * 14);
     const camY = Math.sin(pitchRad) * baseDist;
     const camZOffset = Math.cos(pitchRad) * baseDist;
 
@@ -1131,25 +1273,32 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     this.skyTex = createSkyTexture(skyTopHex, skyHorizonHex);
     this.scene.background = this.skyTex;
 
-    // Fog
+    // Keep the entire playable plateau (camera dist ~54..78) razor-sharp and fog-free;
+    // gently apply atmospheric fog only to the distant abyss & far horizon!
     this.fog.color.set(biome.fogColor).lerp(this.tmpColorB.set(biome.nightFogColor), n);
-    this.fog.near = biome.fogNear;
-    this.fog.far = biome.fogFar;
+    const dayFogNear = Math.max(biome.fogNear, 86);
+    const fogNear = THREE.MathUtils.lerp(dayFogNear, Math.max(74, dayFogNear - 12), n);
+    const fogFar = Math.max(biome.fogFar, fogNear + 96);
+    this.fog.near = fogNear;
+    this.fog.far = fogFar;
 
-    // Sun & ambient
+    // Warm sunlit directional key + crisp sky fill
     this.sunLight.color.set(biome.sunColor).lerp(this.tmpColorB.set(biome.nightSunColor), n);
-    this.sunLight.intensity = THREE.MathUtils.lerp(biome.sunIntensity, 0.72, n);
+    this.sunLight.intensity = THREE.MathUtils.lerp(Math.max(1.75, biome.sunIntensity * 1.05), 0.78, n);
 
-    this.ambientLight.color.set(biome.ambientColor).lerp(this.tmpColorB.set('#334155'), n * 0.65);
-    this.ambientLight.intensity = THREE.MathUtils.lerp(biome.ambientIntensity, 0.42, n);
+    this.ambientLight.color.set(biome.ambientColor).lerp(this.tmpColorB.set('#334155'), n * 0.62);
+    this.ambientLight.intensity = THREE.MathUtils.lerp(Math.max(0.62, biome.ambientIntensity), 0.44, n);
 
-    this.hemiLight.color.set(biome.hemiSkyColor).lerp(this.tmpColorB.set('#1E293B'), n * 0.7);
+    this.hemiLight.color.set(biome.hemiSkyColor).lerp(this.tmpColorB.set('#1E293B'), n * 0.68);
     this.hemiLight.groundColor.set(biome.hemiGroundColor);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(0.75, 0.42, n);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(0.84, 0.46, n);
+
+    this.rimLight.color.set(biome.hemiSkyColor).lerp(this.tmpColorB.set('#60A5FA'), 0.35);
+    this.rimLight.intensity = THREE.MathUtils.lerp(0.56, 0.38, n);
 
     // Warm Stronghold & brazier torchlight intensifies dramatically on boss night waves!
-    this.torchLight.intensity = THREE.MathUtils.lerp(0.55, 3.2, n);
-    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.12, 0.96, n);
+    this.torchLight.intensity = THREE.MathUtils.lerp(0.68, 3.4, n);
+    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(1.16, 1.0, n);
   }
 
   // ==========================================================================
@@ -1268,7 +1417,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
 
   private buildRiver(riverPoints: WorldPoint[], width: number, biome: Biome3DDef): void {
     // Riverbank earthen bed
-    const bankGeo = makeRibbonGeometry(riverPoints, width + 1.15, 0.015, 0.2);
+    const bankGeo = makeRibbonGeometry(riverPoints, width + 1.15, 0.025, 0.2);
     const bankMat = new THREE.MeshStandardMaterial({
       color: biome.cliffDark,
       roughness: 0.95,
@@ -1280,16 +1429,18 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     // Glistening animated 3D water surface
     const waterTex = createWaterTexture(biome);
     this.waterTextures.push(waterTex);
-    const waterGeo = makeRibbonGeometry(riverPoints, width, 0.03, 0.22);
+    const waterGeo = makeRibbonGeometry(riverPoints, width, 0.045, 0.22);
     const waterMat = new THREE.MeshStandardMaterial({
       map: waterTex,
       color: biome.waterColor || '#2596BE',
       emissive: biome.lavaGlow || '#0C4A6E',
-      emissiveIntensity: biome.lavaGlow ? 0.6 : 0.18,
-      roughness: 0.22,
-      metalness: 0.32,
+      emissiveIntensity: biome.lavaGlow ? 0.65 : 0.22,
+      roughness: 0.2,
+      metalness: 0.34,
       transparent: true,
       opacity: 0.92,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
     });
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
     waterMesh.receiveShadow = true;
@@ -1356,14 +1507,18 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     const roadTex = createRoadTexture(biome);
     const roadMat = new THREE.MeshStandardMaterial({
       map: roadTex,
-      roughness: 0.9,
-      metalness: 0.02,
+      roughness: 0.84,
+      metalness: 0.04,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
+      polygonOffsetFactor: -2,
     });
     for (const route of routes) {
-      if (route.length < 2) continue;
-      const geom = makeRibbonGeometry(route, 2.25, 0.055, 0.28);
+      if (!route || route.length < 2) continue;
+      const geom = makeRibbonGeometry(route, 2.45, 0.075, 0.28);
+      if (!geom.getAttribute('position')) {
+        geom.dispose();
+        continue;
+      }
       const mesh = new THREE.Mesh(geom, roadMat);
       mesh.receiveShadow = true;
       this.worldGroup.add(mesh);
@@ -1808,7 +1963,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
   }
 
   private rebuildStrongholdMesh(vis: StrongholdVisual, level: number): void {
-    disposeObject3D(vis.meshGroup, this.sharedGeoms);
+    disposeObject3D(vis.meshGroup, this.sharedGeoms, this.sharedMats);
     vis.meshGroup.clear();
     vis.flagParts = [];
     vis.crownPart = null;
@@ -1820,13 +1975,18 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     const stoneMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.78 });
     const darkStoneMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.85 });
     const obsidianMat = new THREE.MeshStandardMaterial({ color: '#1E1B4B', roughness: 0.45, metalness: 0.55 });
-    const roofBlueMat = new THREE.MeshStandardMaterial({ color: '#1D4ED8', roughness: 0.55 });
+    const roofBlueMat = new THREE.MeshStandardMaterial({
+      color: '#2563EB',
+      emissive: '#1D4ED8',
+      emissiveIntensity: 0.22,
+      roughness: 0.48,
+    });
     const goldMat = new THREE.MeshStandardMaterial({
       color: '#FACC15',
       emissive: '#B45309',
-      emissiveIntensity: 0.32,
+      emissiveIntensity: 0.35,
       metalness: 0.78,
-      roughness: 0.24,
+      roughness: 0.22,
     });
     const gateMat = new THREE.MeshStandardMaterial({ color: '#3F2716', roughness: 0.88 });
 
@@ -2046,7 +2206,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
   // 7. Buildable Plots, Blueprints & 4 Tower Families + Barracks/Mine/Altars
   // ==========================================================================
 
-  private syncPlots(plots: PlotRuntime[], t: number): void {
+  private syncPlots(plots: PlotRuntime[], t: number, dt: number): void {
     const activeIds = new Set<string>();
     for (const plot of plots) {
       activeIds.add(plot.id);
@@ -2060,8 +2220,22 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
 
       const key = `${plot.category}|${plot.level}|${plot.towerBranch}|${plot.towerSpec}|${plot.barracksBranch}|${plot.altarKind || ''}`;
       if (vis.cacheKey !== key) {
+        const wasBuilt = vis.cacheKey !== '';
         this.rebuildPlotBuilding(vis, plot);
         vis.cacheKey = key;
+        if (wasBuilt && plot.level > 0) {
+          vis.buildBounce = 1.0;
+        }
+      }
+
+      // Springy pop-in bounce when newly constructed or upgraded
+      if (vis.buildBounce > 0.005) {
+        vis.buildBounce = Math.max(0, vis.buildBounce - dt * 2.8);
+        const sY = 1 + Math.sin(vis.buildBounce * Math.PI) * 0.28;
+        const sXZ = 1 - Math.sin(vis.buildBounce * Math.PI) * 0.1;
+        vis.buildingGroup.scale.set(sXZ, sY, sXZ);
+      } else {
+        vis.buildingGroup.scale.set(1, 1, 1);
       }
 
       // Pour progress ring & selection highlight
@@ -2069,7 +2243,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       vis.pourMesh.visible = canPour || plot.isSelected;
       vis.pourMat.uniforms.uProgress.value = canPour ? plot.pourProgress : 0;
       vis.pourMat.uniforms.uTime.value = t + plot.pulsePhase;
-      vis.pourMat.uniforms.uHighlight.value = plot.isSelected ? 1.0 : plot.isGovernorStanding ? 0.85 : plot.level === 0 ? 0.45 : 0.05;
+      vis.pourMat.uniforms.uHighlight.value = plot.isSelected ? 1.0 : plot.isGovernorStanding ? 0.85 : plot.level === 0 ? 0.5 : 0.08;
 
       vis.standTorus.visible = (canPour && (plot.isGovernorStanding || plot.pourProgress > 0.01)) || plot.isSelected;
       if (vis.standTorus.visible) {
@@ -2087,8 +2261,8 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       }
       // Levitating spinning crystals / tesla coils / empty blueprint holograms
       if (vis.spinPart) {
-        vis.spinPart.rotation.y = t * (plot.level === 0 ? 1.4 : 2.1) + plot.pulsePhase;
-        vis.spinPart.position.y = (vis.spinPart.userData.baseY as number || 2.0) + Math.sin(t * 3.0 + plot.pulsePhase) * 0.14;
+        vis.spinPart.rotation.y = t * (plot.level === 0 ? 1.4 : 2.2) + plot.pulsePhase;
+        vis.spinPart.position.y = (vis.spinPart.userData.baseY as number || 2.0) + Math.sin(t * 3.0 + plot.pulsePhase) * 0.15;
       }
       // Animated gold mine ore cart
       if (vis.mineCart) {
@@ -2112,7 +2286,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     for (const [id, vis] of this.plotVisuals.entries()) {
       if (!activeIds.has(id)) {
         this.dynamicGroup.remove(vis.root);
-        disposeObject3D(vis.root, this.sharedGeoms);
+        disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         this.plotVisuals.delete(id);
       }
     }
@@ -2184,11 +2358,12 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       standTorus,
       rallyMarker,
       cacheKey: '',
+      buildBounce: 0,
     };
   }
 
   private rebuildPlotBuilding(vis: PlotVisual, plot: PlotRuntime): void {
-    disposeObject3D(vis.buildingGroup, this.sharedGeoms);
+    disposeObject3D(vis.buildingGroup, this.sharedGeoms, this.sharedMats);
     vis.buildingGroup.clear();
     vis.turretPivot = null;
     vis.recoilPart = null;
@@ -2424,60 +2599,95 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
         const orbGroup = new THREE.Group();
         orbGroup.position.y = topY;
         orbGroup.userData.baseY = topY;
-        const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(spec === 'storm_coil' ? 0.54 : 0.42, 1), plasmaMat);
+        const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(spec === 'storm_coil' ? 0.56 : 0.44, 1), plasmaMat);
         orbGroup.add(orb);
         const arcRing = new THREE.Mesh(
-          new THREE.TorusGeometry(0.76, 0.055, 6, 18),
-          new THREE.MeshBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.82 })
+          new THREE.TorusGeometry(0.78, 0.06, 6, 18),
+          new THREE.MeshBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.88 })
         );
         arcRing.rotation.x = 0.65;
         orbGroup.add(arcRing);
         if (spec === 'storm_coil') {
           const arcRing2 = new THREE.Mesh(
-            new THREE.TorusGeometry(0.86, 0.055, 6, 18),
-            new THREE.MeshBasicMaterial({ color: '#A5F3FC', transparent: true, opacity: 0.82 })
+            new THREE.TorusGeometry(0.9, 0.06, 6, 18),
+            new THREE.MeshBasicMaterial({ color: '#A5F3FC', transparent: true, opacity: 0.88 })
           );
           arcRing2.rotation.y = 0.8;
           arcRing2.rotation.x = -0.6;
           orbGroup.add(arcRing2);
         }
         g.add(orbGroup);
+
+        // Glowing electric ground aura around Tesla Spire pad
+        const teslaHalo = new THREE.Mesh(
+          new THREE.RingGeometry(1.18, 1.56, 22),
+          new THREE.MeshBasicMaterial({
+            color: '#38BDF8',
+            transparent: true,
+            opacity: 0.52,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        teslaHalo.rotation.x = -Math.PI / 2;
+        teslaHalo.position.y = 0.24;
+        g.add(teslaHalo);
         vis.spinPart = orbGroup;
       } else {
-        // frost_obelisk: Nordic stone dais + levitating spinning ice crystal!
+        // frost_obelisk: Nordic stone dais + icy frost aura + levitating spinning glacier crystal!
         const dais = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.25, 1.0, 6), stoneMat);
         dais.position.y = 0.7;
         dais.castShadow = true;
         g.add(dais);
 
+        const frostAura = new THREE.Mesh(
+          new THREE.RingGeometry(1.15, 1.68, 24),
+          new THREE.MeshBasicMaterial({
+            color: '#67E8F9',
+            transparent: true,
+            opacity: 0.55,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        );
+        frostAura.rotation.x = -Math.PI / 2;
+        frostAura.position.y = 0.24;
+        g.add(frostAura);
+
         const iceMat = new THREE.MeshStandardMaterial({
-          color: '#BAE6FD',
-          emissive: '#0284C7',
-          emissiveIntensity: 0.95,
-          roughness: 0.12,
-          metalness: 0.25,
+          color: '#E0F2FE',
+          emissive: '#38BDF8',
+          emissiveIntensity: 1.15,
+          roughness: 0.1,
+          metalness: 0.28,
           transparent: true,
-          opacity: 0.9,
+          opacity: 0.92,
         });
 
-        const crystalY = 2.15 + lv * 0.24;
+        const crystalY = 2.2 + lv * 0.24;
         const crystalGroup = new THREE.Group();
         crystalGroup.position.y = crystalY;
         crystalGroup.userData.baseY = crystalY;
-        const mainCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.62 + lv * 0.05, 0), iceMat);
-        mainCrystal.scale.set(0.78, 1.75, 0.78);
+        const mainCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.66 + lv * 0.05, 0), iceMat);
+        mainCrystal.scale.set(0.8, 1.8, 0.8);
         mainCrystal.castShadow = true;
         crystalGroup.add(mainCrystal);
 
-        // Orbiting frost shards
+        // Orbiting frost shards + icy halo ring
         const shardCount = spec === 'glacier_spire' ? 4 : 3;
         for (let k = 0; k < shardCount; k++) {
           const a = (k / shardCount) * Math.PI * 2;
-          const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), iceMat);
-          shard.position.set(Math.cos(a) * 0.92, -0.1, Math.sin(a) * 0.92);
-          shard.scale.set(0.7, 1.5, 0.7);
+          const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), iceMat);
+          shard.position.set(Math.cos(a) * 0.95, -0.08, Math.sin(a) * 0.95);
+          shard.scale.set(0.7, 1.55, 0.7);
           crystalGroup.add(shard);
         }
+        const frostRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.88, 0.05, 6, 20),
+          new THREE.MeshBasicMaterial({ color: '#A5F3FC', transparent: true, opacity: 0.8 })
+        );
+        frostRing.rotation.x = Math.PI / 2;
+        crystalGroup.add(frostRing);
         g.add(crystalGroup);
         vis.spinPart = crystalGroup;
       }
@@ -2783,18 +2993,33 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       vis.moraleRing.scale.set(s, s, 1);
     }
 
-    // Orbiting trail particles
-    const orbitRad = gov.moving ? 1.05 : 0.85;
+    // Orbiting aura when idle, streaming glowing wake behind the mount while galloping!
+    const orbitRad = gov.moving ? 0.92 : 0.95;
+    const backX = -Math.sin(gov.rotY);
+    const backZ = -Math.cos(gov.rotY);
     for (let i = 0; i < vis.trailParticles.length; i++) {
       const p = vis.trailParticles[i];
-      const a = t * (gov.moving ? 4.2 : 1.8) + vis.trailPhases[i];
-      p.position.set(
-        Math.cos(a) * orbitRad,
-        0.38 + Math.sin(a * 2) * 0.24,
-        Math.sin(a) * orbitRad
-      );
-      p.rotation.y = a;
-      p.scale.setScalar(gov.moving ? 1.15 : 0.72);
+      if (gov.moving) {
+        const phase = (t * 2.8 + i / vis.trailParticles.length) % 1;
+        const spread = Math.sin(t * 9 + i * 2.1) * 0.42;
+        const dist = 0.55 + phase * 1.95;
+        p.position.set(
+          backX * dist - backZ * spread,
+          0.35 + (1 - phase) * 0.48 + Math.sin(phase * Math.PI) * 0.2,
+          backZ * dist + backX * spread
+        );
+        p.rotation.y = t * 5 + i;
+        p.scale.setScalar((1 - phase * 0.65) * 1.25);
+      } else {
+        const a = t * 1.9 + vis.trailPhases[i];
+        p.position.set(
+          Math.cos(a) * orbitRad,
+          0.42 + Math.sin(a * 2) * 0.24,
+          Math.sin(a) * orbitRad
+        );
+        p.rotation.y = a;
+        p.scale.setScalar(0.8);
+      }
     }
   }
 
@@ -2806,8 +3031,9 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     skin: UnitSkinPalette,
     trail: TrailSkinPalette
   ): void {
-    disposeObject3D(vis.bodyGroup, this.sharedGeoms);
+    disposeObject3D(vis.bodyGroup, this.sharedGeoms, this.sharedMats);
     vis.bodyGroup.clear();
+    vis.bodyGroup.scale.setScalar(1.16);
     vis.mountLegs = [];
     vis.wings = [];
     vis.tail = null;
@@ -3206,7 +3432,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       if (!vis || vis.kindKey !== h.heroId) {
         if (vis) {
           this.dynamicGroup.remove(vis.root);
-          disposeObject3D(vis.root, this.sharedGeoms);
+          disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         }
         vis = this.createHeroVisual(h.heroId);
         this.heroVisuals.set(h.id, vis);
@@ -3234,26 +3460,33 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     const style = HERO_STYLES[heroId] || HERO_STYLES.howard;
     const root = new THREE.Group();
     const body = new THREE.Group();
+    body.scale.setScalar(1.18);
     root.add(body);
 
-    const armorMat = new THREE.MeshStandardMaterial({ color: style.armor, roughness: 0.45, metalness: 0.35 });
+    const armorMat = new THREE.MeshStandardMaterial({
+      color: style.armor,
+      emissive: style.armor,
+      emissiveIntensity: 0.14,
+      roughness: 0.42,
+      metalness: 0.35,
+    });
     const cloakMat = new THREE.MeshStandardMaterial({ color: style.cloak, roughness: 0.78 });
     const accentMat = new THREE.MeshStandardMaterial({
       color: style.accent,
       emissive: style.accent,
-      emissiveIntensity: 0.3,
+      emissiveIntensity: 0.38,
       metalness: 0.65,
-      roughness: 0.25,
+      roughness: 0.24,
     });
     const skinMat = new THREE.MeshStandardMaterial({ color: style.skin, roughness: 0.72 });
 
     // Champion golden ring beneath Hero
     const auraRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.65, 0.86, 22),
-      new THREE.MeshBasicMaterial({ color: style.accent, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+      new THREE.RingGeometry(0.7, 0.96, 22),
+      new THREE.MeshBasicMaterial({ color: style.accent, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
     );
     auraRing.rotation.x = -Math.PI / 2;
-    auraRing.position.y = 0.08;
+    auraRing.position.y = 0.09;
     root.add(auraRing);
 
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.88, 8), armorMat);
@@ -3322,7 +3555,8 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     }
     body.add(arm);
 
-    const { hpBg, hpFill } = this.attachHealthBar(root, 2.05, '#22C55E');
+    const { hpGroup, hpBg, hpFill } = this.attachHealthBar(root, 2.3, '#22C55E');
+    const bodyMaterials = [armorMat, accentMat];
 
     return {
       root,
@@ -3332,12 +3566,15 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       arm,
       shadowDisc: null,
       auraRing,
+      hpGroup,
       hpBg,
       hpFill,
       burnMesh: null,
       stunMesh: null,
-      bodyMaterials: [armorMat, accentMat],
-      baseColors: [armorMat.color.clone(), accentMat.color.clone()],
+      bodyMaterials,
+      baseColors: bodyMaterials.map((m) => m.color.clone()),
+      baseEmissives: bodyMaterials.map((m) => m.emissive.clone()),
+      baseEmissiveIntensities: bodyMaterials.map((m) => m.emissiveIntensity),
       kindKey: heroId,
     };
   }
@@ -3351,7 +3588,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       if (!vis || vis.kindKey !== k) {
         if (vis) {
           this.dynamicGroup.remove(vis.root);
-          disposeObject3D(vis.root, this.sharedGeoms);
+          disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         }
         vis = this.createAllyVisual(a.kind, a.level);
         this.allyVisuals.set(a.id, vis);
@@ -3371,15 +3608,42 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
   private createAllyVisual(kind: 'infantry' | 'cavalry', level: number): UnitVisual {
     const root = new THREE.Group();
     const body = new THREE.Group();
+    body.scale.setScalar(1.15);
     root.add(body);
 
-    const tunicMat = new THREE.MeshStandardMaterial({ color: '#2563EB', roughness: 0.55 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', metalness: 0.7, roughness: 0.3 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: '#FACC15', metalness: 0.75, roughness: 0.25 });
+    const tunicMat = new THREE.MeshStandardMaterial({
+      color: '#2563EB',
+      emissive: '#1D4ED8',
+      emissiveIntensity: 0.22,
+      roughness: 0.48,
+    });
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.72, roughness: 0.28 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#FACC15',
+      emissive: '#B45309',
+      emissiveIntensity: 0.25,
+      metalness: 0.78,
+      roughness: 0.24,
+    });
+
+    // Subtle Royal Blue ally footing ring for instant team readability
+    const allyRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.58, 16),
+      new THREE.MeshBasicMaterial({
+        color: '#38BDF8',
+        transparent: true,
+        opacity: 0.52,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    allyRing.rotation.x = -Math.PI / 2;
+    allyRing.position.y = 0.08;
+    root.add(allyRing);
 
     let riderY = 0;
     if (kind === 'cavalry') {
-      const horseMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.7 });
+      const horseMat = new THREE.MeshStandardMaterial({ color: '#F1F5F9', roughness: 0.65 });
       const horse = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.44, 1.08), horseMat);
       horse.position.set(0, 0.56, 0);
       horse.castShadow = true;
@@ -3419,7 +3683,8 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     arm.add(weapon);
     body.add(arm);
 
-    const { hpBg, hpFill } = this.attachHealthBar(root, riderY + 1.45, '#38BDF8');
+    const { hpGroup, hpBg, hpFill } = this.attachHealthBar(root, (riderY + 1.45) * 1.15, '#38BDF8');
+    const bodyMaterials = [tunicMat, steelMat];
 
     return {
       root,
@@ -3429,12 +3694,15 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       arm,
       shadowDisc: null,
       auraRing: null,
+      hpGroup,
       hpBg,
       hpFill,
       burnMesh: null,
       stunMesh: null,
-      bodyMaterials: [tunicMat, steelMat],
-      baseColors: [tunicMat.color.clone(), steelMat.color.clone()],
+      bodyMaterials,
+      baseColors: bodyMaterials.map((m) => m.color.clone()),
+      baseEmissives: bodyMaterials.map((m) => m.emissive.clone()),
+      baseEmissiveIntensities: bodyMaterials.map((m) => m.emissiveIntensity),
       kindKey: `${kind}|${level}`,
     };
   }
@@ -3447,22 +3715,22 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       if (!vis || vis.kindKey !== r.kind) {
         if (vis) {
           this.dynamicGroup.remove(vis.root);
-          disposeObject3D(vis.root, this.sharedGeoms);
+          disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         }
         vis = this.createRebelVisual(r.kind);
         this.rebelVisuals.set(r.id, vis);
         this.dynamicGroup.add(vis.root);
       }
 
-      const hoverY = r.flying ? Math.max(2.35, r.y) + Math.sin(t * 4.5 + r.id) * 0.22 : r.y;
+      const hoverY = r.flying ? Math.max(2.4, r.y) + Math.sin(t * 4.5 + r.id) * 0.24 : r.y;
       vis.root.position.set(r.x, 0, r.z);
       vis.body.position.y = hoverY + (r.flying ? 0 : Math.abs(Math.sin(r.walkPhase * 2.2)) * 0.1);
       vis.body.rotation.y = r.rotY;
 
-      // Ground shadow disc directly beneath flying Bat Riders & Wyverns
+      // Ground shadow disc + crimson threat ring directly beneath flying Bat Riders & Wyverns
       if (vis.shadowDisc) {
         vis.shadowDisc.visible = r.flying;
-        vis.shadowDisc.position.y = 0.07;
+        vis.shadowDisc.position.y = 0.08;
       }
 
       // Wing flapping for Bat Riders & Wyverns
@@ -3509,7 +3777,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     const legs: THREE.Object3D[] = [];
     const wings: THREE.Object3D[] = [];
     let arm: THREE.Object3D | null = null;
-    let shadowDisc: THREE.Mesh | null = null;
+    let shadowDisc: THREE.Object3D | null = null;
     let auraRing: THREE.Mesh | null = null;
 
     const isBoss =
@@ -3518,14 +3786,23 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       kind === 'boss_annihilator' ||
       kind === 'boss_cesares';
     const isFlying = kind === 'airborne' || kind === 'wyvern';
+    const isSiege = kind === 'ram' || kind === 'catapult';
+    if (!isBoss && !isSiege) {
+      body.scale.setScalar(1.16);
+    }
 
-    const crimsonMat = new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.6 });
+    const crimsonMat = new THREE.MeshStandardMaterial({
+      color: '#DC2626',
+      emissive: '#7F1D1D',
+      emissiveIntensity: 0.24,
+      roughness: 0.55,
+    });
     const darkIronMat = new THREE.MeshStandardMaterial({ color: '#27272A', metalness: 0.65, roughness: 0.4 });
     const woodMat = new THREE.MeshStandardMaterial({ color: '#6B4226', roughness: 0.88 });
     const goldMat = new THREE.MeshStandardMaterial({ color: '#FACC15', metalness: 0.78, roughness: 0.25 });
     const bodyMaterials: THREE.MeshStandardMaterial[] = [crimsonMat, darkIronMat];
 
-    let barHeight = 1.65;
+    let barHeight = 1.85;
 
     if (kind === 'wolf') {
       const furMat = new THREE.MeshStandardMaterial({ color: '#3F3F46', roughness: 0.85 });
@@ -3550,15 +3827,15 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
         body.add(l);
         legs.push(l);
       }
-      barHeight = 1.15;
+      barHeight = 1.3;
     } else if (kind === 'airborne' || kind === 'wyvern') {
       const isWyv = kind === 'wyvern';
-      const sc = isWyv ? 1.45 : 1.0;
+      const sc = isWyv ? 1.45 : 1.05;
       const batMat = new THREE.MeshStandardMaterial({
-        color: isWyv ? '#7F1D1D' : '#312E81',
-        emissive: isWyv ? '#450A0A' : '#1E1B4B',
-        emissiveIntensity: 0.35,
-        roughness: 0.55,
+        color: isWyv ? '#991B1B' : '#4338CA',
+        emissive: isWyv ? '#7F1D1D' : '#312E81',
+        emissiveIntensity: 0.42,
+        roughness: 0.52,
       });
       bodyMaterials.push(batMat);
 
@@ -3574,16 +3851,18 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
 
       // Wide flapping leathery wings
       const wingMat = new THREE.MeshStandardMaterial({
-        color: isWyv ? '#DC2626' : '#4C1D95',
-        roughness: 0.65,
+        color: isWyv ? '#EF4444' : '#7C3AED',
+        emissive: isWyv ? '#7F1D1D' : '#4C1D95',
+        emissiveIntensity: 0.25,
+        roughness: 0.6,
         side: THREE.DoubleSide,
       });
       bodyMaterials.push(wingMat);
       for (const side of [-1, 1]) {
         const wPivot = new THREE.Group();
         wPivot.position.set(side * 0.3 * sc, 0.08, 0);
-        const wPlate = new THREE.Mesh(new THREE.BoxGeometry(1.15 * sc, 0.06, 0.62 * sc), wingMat);
-        wPlate.position.set(side * 0.55 * sc, 0, -0.08);
+        const wPlate = new THREE.Mesh(new THREE.BoxGeometry(1.2 * sc, 0.06, 0.65 * sc), wingMat);
+        wPlate.position.set(side * 0.58 * sc, 0, -0.08);
         wPivot.add(wPlate);
         body.add(wPivot);
         wings.push(wPivot);
@@ -3596,11 +3875,17 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
         body.add(rider);
       }
 
-      // Ground shadow disc so players instantly see flying altitude!
-      shadowDisc = new THREE.Mesh(this.sharedShadowGeo, this.sharedShadowMat);
-      shadowDisc.scale.setScalar(isWyv ? 1.35 : 0.9);
+      // Ground drop-shadow disc + crimson airborne threat ring so players instantly read altitude!
+      const shadowGroup = new THREE.Group();
+      const darkDisc = new THREE.Mesh(this.sharedShadowGeo, this.sharedShadowMat);
+      const threatRing = new THREE.Mesh(this.sharedShadowRingGeo, this.sharedShadowRingMat);
+      threatRing.position.y = 0.01;
+      shadowGroup.add(darkDisc);
+      shadowGroup.add(threatRing);
+      shadowGroup.scale.setScalar(isWyv ? 1.4 : 0.95);
+      shadowDisc = shadowGroup;
       root.add(shadowDisc);
-      barHeight = 1.25 * sc;
+      barHeight = 1.45 * sc;
     } else if (kind === 'ram' || kind === 'catapult') {
       // Heavy Rolling Siege Engine
       const frame = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.85, 1.85), woodMat);
@@ -3839,9 +4124,9 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     stunMesh.visible = false;
     body.add(stunMesh);
 
-    const { hpBg, hpFill } = isBoss
-      ? { hpBg: null, hpFill: null }
-      : this.attachHealthBar(root, barHeight, '#EF4444');
+    const { hpGroup, hpBg, hpFill } = isBoss
+      ? { hpGroup: null, hpBg: null, hpFill: null }
+      : this.attachHealthBar(root, barHeight * (isSiege ? 1.0 : 1.15), '#EF4444');
 
     return {
       root,
@@ -3851,12 +4136,15 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       arm,
       shadowDisc,
       auraRing,
+      hpGroup,
       hpBg,
       hpFill,
       burnMesh,
       stunMesh,
       bodyMaterials,
       baseColors: bodyMaterials.map((m) => m.color.clone()),
+      baseEmissives: bodyMaterials.map((m) => m.emissive.clone()),
+      baseEmissiveIntensities: bodyMaterials.map((m) => m.emissiveIntensity),
       kindKey: kind,
     };
   }
@@ -3865,22 +4153,26 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     root: THREE.Group,
     y: number,
     colorHex: string
-  ): { hpBg: THREE.Mesh; hpFill: THREE.Mesh } {
+  ): { hpGroup: THREE.Group; hpBg: THREE.Mesh; hpFill: THREE.Mesh } {
+    const hpGroup = new THREE.Group();
+    hpGroup.position.set(0, y, 0);
+    hpGroup.userData.baseY = y;
+    hpGroup.visible = false;
+
     const hpBg = new THREE.Mesh(this.sharedHpBgGeo, this.sharedHpBgMat);
-    hpBg.position.set(0, y, 0);
     hpBg.renderOrder = 20;
-    hpBg.visible = false;
-    root.add(hpBg);
+    hpGroup.add(hpBg);
 
     const hpFill = new THREE.Mesh(
       this.sharedHpFillGeo,
       new THREE.MeshBasicMaterial({ color: colorHex, depthTest: false })
     );
-    hpFill.position.set(0, y, 0.01);
+    hpFill.position.set(0, 0, 0.01);
     hpFill.renderOrder = 21;
-    hpFill.visible = false;
-    root.add(hpFill);
-    return { hpBg, hpFill };
+    hpGroup.add(hpFill);
+
+    root.add(hpGroup);
+    return { hpGroup, hpBg, hpFill };
   }
 
   private updateUnitHpAndFlash(
@@ -3894,22 +4186,22 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     t: number,
     yOffset = 0
   ): void {
-    // Hit flash & frost tint
+    // Hit flash & frost tint (preserving each unit's original emissive accents/eyes/weapons!)
     for (let i = 0; i < vis.bodyMaterials.length; i++) {
       const m = vis.bodyMaterials[i];
       const base = vis.baseColors[i];
       if (hitFlash > 0.05) {
         m.color.copy(base).lerp(this.tmpColorA.set('#FFFFFF'), Math.min(1, hitFlash));
         m.emissive.set('#FFFFFF');
-        m.emissiveIntensity = hitFlash * 0.7;
+        m.emissiveIntensity = Math.max(vis.baseEmissiveIntensities[i], hitFlash * 0.78);
       } else if (slowTimer > 0) {
         m.color.copy(base).lerp(this.tmpColorA.set('#7DD3FC'), 0.62);
         m.emissive.set('#0284C7');
-        m.emissiveIntensity = 0.35;
+        m.emissiveIntensity = Math.max(vis.baseEmissiveIntensities[i], 0.45);
       } else {
         m.color.copy(base);
-        m.emissive.set('#000000');
-        m.emissiveIntensity = 0;
+        m.emissive.copy(vis.baseEmissives[i]);
+        m.emissiveIntensity = vis.baseEmissiveIntensities[i];
       }
     }
 
@@ -3926,21 +4218,18 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       }
     }
 
-    // Billboard health bar only when damaged
-    if (vis.hpBg && vis.hpFill) {
+    // Left-aligned billboard health bar only when damaged
+    if (vis.hpGroup && vis.hpFill) {
       const pct = maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
       const show = pct > 0 && pct < 0.995;
-      vis.hpBg.visible = show;
-      vis.hpFill.visible = show;
+      vis.hpGroup.visible = show;
       if (show) {
-        const baseBarY = (vis.hpBg.userData.baseY as number | undefined) ?? vis.hpBg.position.y;
-        if (vis.hpBg.userData.baseY === undefined) vis.hpBg.userData.baseY = baseBarY;
-        const barY = baseBarY + yOffset;
-        vis.hpBg.position.y = barY;
-        vis.hpFill.position.y = barY;
-        vis.hpBg.quaternion.copy(this.camera.quaternion);
-        vis.hpFill.quaternion.copy(this.camera.quaternion);
-        vis.hpFill.scale.x = Math.max(0.02, pct);
+        const baseBarY = (vis.hpGroup.userData.baseY as number | undefined) ?? vis.hpGroup.position.y;
+        vis.hpGroup.position.y = baseBarY + yOffset;
+        vis.hpGroup.quaternion.copy(this.camera.quaternion);
+        const clamped = Math.max(0.02, pct);
+        vis.hpFill.scale.x = clamped;
+        vis.hpFill.position.x = -(1 - clamped) * 0.62;
       }
     }
   }
@@ -3957,18 +4246,23 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       if (!vis || vis.kind !== p.kind) {
         if (vis) {
           this.fxGroup.remove(vis.root);
-          disposeObject3D(vis.root, this.sharedGeoms);
+          disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         }
         vis = this.createProjectileVisual(p);
         this.projectileVisuals.set(p.id, vis);
         this.fxGroup.add(vis.root);
       }
 
-      if (p.kind === 'lightning' && vis.lightningLine) {
-        this.updateLightningLine(vis.lightningLine, p, t);
-      } else {
+      if (p.kind === 'lightning' && vis.lightningBeams && vis.lightningNodes) {
+        this.updateLightningBeams(vis.lightningBeams, vis.lightningNodes, p, t);
+      } else if (Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)) {
         vis.root.position.set(p.x, p.y, p.z);
-        if (p.vx * p.vx + p.vy * p.vy + p.vz * p.vz > 0.001) {
+        if (
+          Number.isFinite(p.vx) &&
+          Number.isFinite(p.vy) &&
+          Number.isFinite(p.vz) &&
+          p.vx * p.vx + p.vy * p.vy + p.vz * p.vz > 0.001
+        ) {
           this.tmpVec3.set(p.x + p.vx, p.y + p.vy, p.z + p.vz);
           vis.root.lookAt(this.tmpVec3);
         }
@@ -3978,7 +4272,7 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     for (const [id, vis] of this.projectileVisuals.entries()) {
       if (!activeIds.has(id)) {
         this.fxGroup.remove(vis.root);
-        disposeObject3D(vis.root, this.sharedGeoms);
+        disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         this.projectileVisuals.delete(id);
       }
     }
@@ -3989,13 +4283,28 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     const col = p.color || '#FACC15';
 
     if (p.kind === 'lightning') {
-      const geom = new THREE.BufferGeometry();
-      const pts = new Float32Array(12 * 3);
-      geom.setAttribute('position', new THREE.BufferAttribute(pts, 3));
-      const mat = new THREE.LineBasicMaterial({ color: col || '#7DD3FC' });
-      const line = new THREE.Line(geom, mat);
-      root.add(line);
-      return { root, kind: p.kind, lightningLine: line };
+      // Thick blazing 3D electric beam cylinders + plasma spark impact nodes (visible on ALL GPUs!)
+      const maxSegs = 20;
+      const maxNodes = 6;
+      const lightningBeams: LightningBeamSegment[] = [];
+      const lightningNodes: THREE.Mesh[] = [];
+
+      for (let i = 0; i < maxSegs; i++) {
+        const core = new THREE.Mesh(this.sharedBeamGeo, this.sharedLightningCoreMat);
+        const glow = new THREE.Mesh(this.sharedBeamGlowGeo, this.sharedLightningGlowMat);
+        core.visible = false;
+        glow.visible = false;
+        root.add(core);
+        root.add(glow);
+        lightningBeams.push({ core, glow });
+      }
+      for (let i = 0; i < maxNodes; i++) {
+        const node = new THREE.Mesh(this.sharedSparkNodeGeo, this.sharedLightningCoreMat);
+        node.visible = false;
+        root.add(node);
+        lightningNodes.push(node);
+      }
+      return { root, kind: p.kind, lightningBeams, lightningNodes };
     }
 
     if (
@@ -4006,53 +4315,67 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       p.kind === 'heal_orb' ||
       p.kind === 'alchemist_flask'
     ) {
-      const r = Math.max(0.2, p.radius || 0.28);
+      const r = Math.max(0.22, p.radius || 0.3);
       const isGlowing = p.kind !== 'cannonball' && p.kind !== 'boulder';
       const mesh = new THREE.Mesh(
         p.kind === 'boulder' ? new THREE.DodecahedronGeometry(r * 1.15, 0) : new THREE.SphereGeometry(r, 10, 8),
         new THREE.MeshStandardMaterial({
           color: col,
           emissive: isGlowing ? col : '#1E293B',
-          emissiveIntensity: isGlowing ? 1.1 : 0.1,
-          roughness: 0.35,
-          metalness: p.kind === 'cannonball' ? 0.7 : 0.15,
+          emissiveIntensity: isGlowing ? 1.25 : 0.12,
+          roughness: 0.32,
+          metalness: p.kind === 'cannonball' ? 0.72 : 0.15,
         })
       );
       mesh.castShadow = true;
       root.add(mesh);
     } else if (p.kind === 'frost_shard') {
       const shard = new THREE.Mesh(
-        new THREE.ConeGeometry(0.14, 0.78, 5),
+        new THREE.ConeGeometry(0.16, 0.86, 5),
         new THREE.MeshStandardMaterial({
-          color: '#BAE6FD',
+          color: '#E0F2FE',
           emissive: '#38BDF8',
-          emissiveIntensity: 1.1,
+          emissiveIntensity: 1.35,
         })
       );
       shard.rotation.x = Math.PI / 2;
       root.add(shard);
     } else {
       // Arrows, muskets, javelins, governor shots
-      const isBright = p.kind === 'musket' || p.kind === 'fire_arrow' || p.kind === 'governor_shot' || p.kind === 'rebel_fire_arrow';
+      const isBright =
+        p.kind === 'musket' ||
+        p.kind === 'fire_arrow' ||
+        p.kind === 'governor_shot' ||
+        p.kind === 'rebel_fire_arrow';
       const shaft = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.045, 0.045, p.kind === 'javelin' || p.kind === 'rebel_spear' ? 1.15 : 0.85, 5),
+        new THREE.CylinderGeometry(
+          0.052,
+          0.052,
+          p.kind === 'javelin' || p.kind === 'rebel_spear' ? 1.2 : 0.9,
+          5
+        ),
         new THREE.MeshBasicMaterial({ color: isBright ? col : '#FEF08A' })
       );
       shaft.rotation.x = Math.PI / 2;
       root.add(shaft);
       const tip = new THREE.Mesh(
-        new THREE.ConeGeometry(0.1, 0.24, 5),
+        new THREE.ConeGeometry(0.11, 0.26, 5),
         new THREE.MeshBasicMaterial({ color: col })
       );
       tip.rotation.x = Math.PI / 2;
-      tip.position.z = 0.45;
+      tip.position.z = 0.48;
       root.add(tip);
     }
 
     return { root, kind: p.kind };
   }
 
-  private updateLightningLine(line: THREE.Line, p: Projectile3D, t: number): void {
+  private updateLightningBeams(
+    beams: LightningBeamSegment[],
+    nodes: THREE.Mesh[],
+    p: Projectile3D,
+    t: number
+  ): void {
     const rawPts =
       p.chainPoints && p.chainPoints.length >= 2
         ? p.chainPoints
@@ -4060,27 +4383,83 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
             { x: p.startX, y: p.startY, z: p.startZ },
             { x: p.targetX, y: p.targetY, z: p.targetZ },
           ];
-    const verts: number[] = [];
+
+    let beamIdx = 0;
+    const stepsPerHop = 3;
+    const pulse = 0.85 + Math.sin(t * 58 + p.id) * 0.28;
+
     for (let i = 0; i < rawPts.length - 1; i++) {
       const a = rawPts[i];
       const b = rawPts[i + 1];
-      const steps = 4;
-      for (let s = 0; s <= steps; s++) {
-        if (i > 0 && s === 0) continue;
-        const f = s / steps;
-        const jitter = s === 0 || s === steps ? 0 : 0.32;
-        const jx = Math.sin(t * 45 + i * 7 + s * 13) * jitter;
-        const jy = Math.cos(t * 51 + i * 5 + s * 11) * jitter;
-        const jz = Math.sin(t * 39 + i * 9 + s * 17) * jitter;
-        verts.push(
-          THREE.MathUtils.lerp(a.x, b.x, f) + jx,
-          THREE.MathUtils.lerp(a.y, b.y, f) + jy,
-          THREE.MathUtils.lerp(a.z, b.z, f) + jz
+      if (
+        !Number.isFinite(a.x) ||
+        !Number.isFinite(a.y) ||
+        !Number.isFinite(a.z) ||
+        !Number.isFinite(b.x) ||
+        !Number.isFinite(b.y) ||
+        !Number.isFinite(b.z)
+      ) {
+        continue;
+      }
+
+      for (let s = 0; s < stepsPerHop; s++) {
+        if (beamIdx >= beams.length) break;
+        const f0 = s / stepsPerHop;
+        const f1 = (s + 1) / stepsPerHop;
+        const j0 = s === 0 ? 0 : 0.34;
+        const j1 = s + 1 === stepsPerHop ? 0 : 0.34;
+
+        this.tmpVec3.set(
+          THREE.MathUtils.lerp(a.x, b.x, f0) + Math.sin(t * 48 + i * 7 + s * 13) * j0,
+          THREE.MathUtils.lerp(a.y, b.y, f0) + Math.cos(t * 53 + i * 5 + s * 11) * j0,
+          THREE.MathUtils.lerp(a.z, b.z, f0) + Math.sin(t * 41 + i * 9 + s * 17) * j0
         );
+        this.tmpVec3B.set(
+          THREE.MathUtils.lerp(a.x, b.x, f1) + Math.sin(t * 48 + i * 7 + (s + 1) * 13) * j1,
+          THREE.MathUtils.lerp(a.y, b.y, f1) + Math.cos(t * 53 + i * 5 + (s + 1) * 11) * j1,
+          THREE.MathUtils.lerp(a.z, b.z, f1) + Math.sin(t * 41 + i * 9 + (s + 1) * 17) * j1
+        );
+
+        this.tmpVec3C.subVectors(this.tmpVec3B, this.tmpVec3);
+        const segLen = this.tmpVec3C.length();
+        if (segLen < 0.01) continue;
+
+        const seg = beams[beamIdx++];
+        seg.core.visible = true;
+        seg.glow.visible = true;
+
+        // Midpoint & cylinder orientation along segment direction
+        seg.core.position.addVectors(this.tmpVec3, this.tmpVec3B).multiplyScalar(0.5);
+        seg.glow.position.copy(seg.core.position);
+
+        this.tmpVec3C.divideScalar(segLen);
+        this.tmpQuat.setFromUnitVectors(this.tmpUp, this.tmpVec3C);
+        seg.core.quaternion.copy(this.tmpQuat);
+        seg.glow.quaternion.copy(this.tmpQuat);
+
+        seg.core.scale.set(pulse, segLen, pulse);
+        seg.glow.scale.set(pulse * 1.15, segLen, pulse * 1.15);
       }
     }
-    line.geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-    line.geometry.computeBoundingSphere();
+
+    for (let i = beamIdx; i < beams.length; i++) {
+      beams[i].core.visible = false;
+      beams[i].glow.visible = false;
+    }
+
+    // Blazing electric spark nodes at each chain jump target
+    for (let i = 0; i < nodes.length; i++) {
+      if (i < rawPts.length && Number.isFinite(rawPts[i].x)) {
+        const pt = rawPts[i];
+        const node = nodes[i];
+        node.visible = true;
+        node.position.set(pt.x, pt.y, pt.z);
+        node.rotation.set(t * 14 + i, t * 18 + i, 0);
+        node.scale.setScalar((i === 0 ? 0.9 : 1.2) * pulse);
+      } else {
+        nodes[i].visible = false;
+      }
+    }
   }
 
   private syncGroundCoins(coins: GroundCoin3D[], t: number): void {
@@ -4092,28 +4471,30 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       if (!vis || vis.stackSize !== stack) {
         if (vis) {
           this.fxGroup.remove(vis.root);
-          disposeObject3D(vis.root, this.sharedGeoms);
+          disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         }
         const root = new THREE.Group();
         for (let i = 0; i < stack; i++) {
           const disc = new THREE.Mesh(this.sharedCoinGeo, this.sharedCoinMat);
           disc.rotation.x = Math.PI / 2;
-          disc.position.y = 0.35 + i * 0.14;
-          disc.position.x = (i - (stack - 1) * 0.5) * 0.1;
+          disc.position.y = 0.36 + i * 0.15;
+          disc.position.x = (i - (stack - 1) * 0.5) * 0.11;
           root.add(disc);
         }
         vis = { root, stackSize: stack };
         this.groundCoinVisuals.set(c.id, vis);
         this.fxGroup.add(root);
       }
-      vis.root.position.set(c.x, c.y + Math.sin(t * 5 + c.id) * 0.12, c.z);
-      vis.root.rotation.y = t * 3.8 + c.id;
+      if (Number.isFinite(c.x) && Number.isFinite(c.y) && Number.isFinite(c.z)) {
+        vis.root.position.set(c.x, c.y + Math.sin(t * 5 + c.id) * 0.12, c.z);
+        vis.root.rotation.y = t * 3.8 + c.id;
+      }
     }
 
     for (const [id, vis] of this.groundCoinVisuals.entries()) {
       if (!activeIds.has(id)) {
         this.fxGroup.remove(vis.root);
-        disposeObject3D(vis.root, this.sharedGeoms);
+        disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         this.groundCoinVisuals.delete(id);
       }
     }
@@ -4129,14 +4510,16 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
         this.coinArcMeshes.set(arc.id, mesh);
         this.fxGroup.add(mesh);
       }
-      const p = Math.max(0, Math.min(1, arc.progress));
+      const p = Math.max(0, Math.min(1, Number.isFinite(arc.progress) ? arc.progress : 0));
       const x = THREE.MathUtils.lerp(arc.startX, arc.endX, p);
       const z = THREE.MathUtils.lerp(arc.startZ, arc.endZ, p);
       const baseY = THREE.MathUtils.lerp(arc.startY, arc.endY, p);
       const parabola = 4 * p * (1 - p) * (arc.arcHeight || 2.8);
-      mesh.position.set(x, baseY + parabola, z);
-      mesh.rotation.x = t * 11 + arc.id;
-      mesh.rotation.y = t * 8;
+      if (Number.isFinite(x) && Number.isFinite(baseY) && Number.isFinite(z)) {
+        mesh.position.set(x, baseY + parabola, z);
+        mesh.rotation.x = t * 11 + arc.id;
+        mesh.rotation.y = t * 8;
+      }
     }
     for (const [id, mesh] of this.coinArcMeshes.entries()) {
       if (!activeIds.has(id)) {
@@ -4154,31 +4537,31 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
       if (!vis || vis.kind !== m.kind) {
         if (vis) {
           this.fxGroup.remove(vis.root);
-          disposeObject3D(vis.root, this.sharedGeoms);
+          disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         }
         const root = new THREE.Group();
         const col = m.kind === 'frost' ? '#38BDF8' : m.kind === 'arcane' ? '#C084FC' : '#F97316';
         const rock = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(0.75, 0),
+          new THREE.DodecahedronGeometry(0.8, 0),
           new THREE.MeshStandardMaterial({
             color: col,
             emissive: col,
-            emissiveIntensity: 1.5,
+            emissiveIntensity: 1.6,
             roughness: 0.35,
           })
         );
         root.add(rock);
 
         const tail = new THREE.Mesh(
-          new THREE.ConeGeometry(0.68, 3.2, 8),
-          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 })
+          new THREE.ConeGeometry(0.72, 3.4, 8),
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6 })
         );
         tail.position.y = 1.6;
         root.add(tail);
 
         const targetRing = new THREE.Mesh(
           new THREE.RingGeometry(Math.max(0.5, m.radius * 0.7), Math.max(0.9, m.radius), 24),
-          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+          new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.7, side: THREE.DoubleSide })
         );
         targetRing.rotation.x = -Math.PI / 2;
         root.add(targetRing);
@@ -4188,18 +4571,20 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
         this.fxGroup.add(root);
       }
 
-      vis.rock.position.set(m.x, m.y, m.z);
-      vis.rock.rotation.set(t * 5, t * 7, 0);
-      vis.tail.position.set(m.x, m.y + 1.65, m.z);
-      vis.targetRing.position.set(m.targetX, 0.1, m.targetZ);
-      const pulse = 0.85 + Math.sin(t * 14) * 0.15;
-      vis.targetRing.scale.set(pulse, pulse, 1);
+      if (Number.isFinite(m.x) && Number.isFinite(m.y) && Number.isFinite(m.z)) {
+        vis.rock.position.set(m.x, m.y, m.z);
+        vis.rock.rotation.set(t * 5, t * 7, 0);
+        vis.tail.position.set(m.x, m.y + 1.65, m.z);
+        vis.targetRing.position.set(m.targetX, 0.1, m.targetZ);
+        const pulse = 0.85 + Math.sin(t * 14) * 0.15;
+        vis.targetRing.scale.set(pulse, pulse, 1);
+      }
     }
 
     for (const [id, vis] of this.meteorVisuals.entries()) {
       if (!activeIds.has(id)) {
         this.fxGroup.remove(vis.root);
-        disposeObject3D(vis.root, this.sharedGeoms);
+        disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         this.meteorVisuals.delete(id);
       }
     }
@@ -4215,17 +4600,17 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
         const mat = new THREE.MeshBasicMaterial({
           color: sw.color || '#FACC15',
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.88,
           depthWrite: false,
         });
-        const torus = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.11, 8, 28), mat);
+        const torus = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.12, 8, 28), mat);
         torus.rotation.x = Math.PI / 2;
         root.add(torus);
 
         const discMat = new THREE.MeshBasicMaterial({
           color: sw.color || '#FACC15',
           transparent: true,
-          opacity: 0.25,
+          opacity: 0.28,
           side: THREE.DoubleSide,
           depthWrite: false,
         });
@@ -4238,21 +4623,23 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
         this.fxGroup.add(root);
       }
 
-      const r = Math.max(0.2, sw.radius);
-      const alpha = Math.max(0, 1 - sw.progress);
-      vis.root.position.set(sw.x, Math.max(0.12, sw.y), sw.z);
-      vis.torus.scale.set(r, r, 1);
-      vis.disc.scale.set(r, r, 1);
-      vis.mat.color.set(sw.color || '#FACC15');
-      vis.mat.opacity = alpha * 0.88;
-      vis.discMat.color.set(sw.color || '#FACC15');
-      vis.discMat.opacity = alpha * 0.28;
+      const r = Math.max(0.2, Number.isFinite(sw.radius) ? sw.radius : 0.5);
+      const alpha = Math.max(0, 1 - (Number.isFinite(sw.progress) ? sw.progress : 0));
+      if (Number.isFinite(sw.x) && Number.isFinite(sw.z)) {
+        vis.root.position.set(sw.x, Math.max(0.12, Number.isFinite(sw.y) ? sw.y : 0.12), sw.z);
+        vis.torus.scale.set(r, r, 1);
+        vis.disc.scale.set(r, r, 1);
+        vis.mat.color.set(sw.color || '#FACC15');
+        vis.mat.opacity = alpha * 0.9;
+        vis.discMat.color.set(sw.color || '#FACC15');
+        vis.discMat.opacity = alpha * 0.3;
+      }
     }
 
     for (const [id, vis] of this.shockwaveVisuals.entries()) {
       if (!activeIds.has(id)) {
         this.fxGroup.remove(vis.root);
-        disposeObject3D(vis.root, this.sharedGeoms);
+        disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         this.shockwaveVisuals.delete(id);
       }
     }
@@ -4266,14 +4653,14 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
     for (const [id, vis] of map.entries()) {
       if (!aliveIds.has(id)) {
         this.dynamicGroup.remove(vis.root);
-        disposeObject3D(vis.root, this.sharedGeoms);
+        disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
         map.delete(id);
       }
     }
   }
 
   private clearWorldGroup(): void {
-    disposeObject3D(this.worldGroup, this.sharedGeoms);
+    disposeObject3D(this.worldGroup, this.sharedGeoms, this.sharedMats);
     this.worldGroup.clear();
     this.waterTextures = [];
     this.animatedScenery = [];
@@ -4284,37 +4671,37 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
   private clearDynamicEntities(): void {
     if (this.strongholdVisual) {
       this.dynamicGroup.remove(this.strongholdVisual.root);
-      disposeObject3D(this.strongholdVisual.root, this.sharedGeoms);
+      disposeObject3D(this.strongholdVisual.root, this.sharedGeoms, this.sharedMats);
       this.strongholdVisual = null;
     }
     if (this.governorVisual) {
       this.dynamicGroup.remove(this.governorVisual.root);
-      disposeObject3D(this.governorVisual.root, this.sharedGeoms);
+      disposeObject3D(this.governorVisual.root, this.sharedGeoms, this.sharedMats);
       this.governorVisual = null;
     }
     for (const vis of this.plotVisuals.values()) {
       this.dynamicGroup.remove(vis.root);
-      disposeObject3D(vis.root, this.sharedGeoms);
+      disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
     }
     this.plotVisuals.clear();
 
     for (const map of [this.heroVisuals, this.allyVisuals, this.rebelVisuals]) {
       for (const vis of map.values()) {
         this.dynamicGroup.remove(vis.root);
-        disposeObject3D(vis.root, this.sharedGeoms);
+        disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
       }
       map.clear();
     }
 
     for (const vis of this.projectileVisuals.values()) {
       this.fxGroup.remove(vis.root);
-      disposeObject3D(vis.root, this.sharedGeoms);
+      disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
     }
     this.projectileVisuals.clear();
 
     for (const vis of this.groundCoinVisuals.values()) {
       this.fxGroup.remove(vis.root);
-      disposeObject3D(vis.root, this.sharedGeoms);
+      disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
     }
     this.groundCoinVisuals.clear();
 
@@ -4325,13 +4712,13 @@ export class Kingshot3DScene implements Kingshot3DSceneApi {
 
     for (const vis of this.meteorVisuals.values()) {
       this.fxGroup.remove(vis.root);
-      disposeObject3D(vis.root, this.sharedGeoms);
+      disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
     }
     this.meteorVisuals.clear();
 
     for (const vis of this.shockwaveVisuals.values()) {
       this.fxGroup.remove(vis.root);
-      disposeObject3D(vis.root, this.sharedGeoms);
+      disposeObject3D(vis.root, this.sharedGeoms, this.sharedMats);
     }
     this.shockwaveVisuals.clear();
   }
