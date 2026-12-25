@@ -1,0 +1,705 @@
+/* Clash Royale-style 5-Tab Swipeable Arena Hub & Hero Studio Styling */
+
+.cr-hub-root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 0%, #1e3a8a 0%, #0f172a 55%, #070b18 100%);
+}
+
+/* Persistent Top Header */
+.cr-topbar {
+  flex-shrink: 0;
+  padding: 8px 10px 6px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(15, 23, 42, 0.82));
+  border-bottom: 2px solid rgba(59, 130, 246, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  z-index: 10;
+}
+
+.cr-player-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(180deg, #1e293b, #0f172a);
+  border: 1.5px solid rgba(250, 204, 21, 0.55);
+  border-radius: 12px;
+  padding: 4px 8px;
+  color: #fff;
+  cursor: pointer;
+  min-width: 0;
+  transition: transform 0.12s;
+}
+.cr-player-chip:active {
+  transform: scale(0.96);
+}
+.cr-king-lvl {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+  border: 1.5px solid #93c5fd;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fef08a;
+  flex-shrink: 0;
+}
+.cr-player-meta {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.1;
+  overflow: hidden;
+}
+.cr-player-name {
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 82px;
+}
+.cr-player-trophies {
+  font-size: 10px;
+  font-weight: 800;
+  color: #facc15;
+}
+
+.cr-currencies {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.cr-curr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  color: #fff;
+}
+.cr-curr-pill.coins {
+  background: linear-gradient(180deg, #b45309, #78350f);
+  border-color: #facc15;
+  color: #fef08a;
+}
+.cr-curr-pill.gems {
+  background: linear-gradient(180deg, #0284c7, #1e3a8a);
+  border-color: #67e8f9;
+  color: #e0f2fe;
+}
+
+/* Swipeable Viewport Track */
+.cr-swipe-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  touch-action: pan-y;
+}
+
+.cr-swipe-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.cr-swipe-track.dragging {
+  transition: none;
+}
+
+.cr-tab-pane {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 10px 14px;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+/* Loot Toast Banner */
+.cr-loot-toast {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  background: linear-gradient(180deg, #f59e0b, #b45309);
+  border: 2px solid #fef08a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 7px 14px;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  animation: crPopIn 0.24s ease-out;
+}
+@keyframes crPopIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+/* ============ BATTLE TAB (CLASH ROYALE ARENA) ============ */
+.cr-arena-banner {
+  border-radius: 18px;
+  padding: 10px 12px;
+  border: 2px solid rgba(250, 204, 21, 0.65);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  margin-bottom: 10px;
+  position: relative;
+  overflow: hidden;
+}
+
+.cr-arena-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cr-arena-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.cr-arena-kicker {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fef08a;
+  text-transform: uppercase;
+}
+.cr-arena-title {
+  margin: 2px 0;
+  font-size: 17px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+.cr-arena-progress-bar {
+  height: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  margin: 4px 0 6px;
+}
+.cr-arena-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #facc15);
+  border-radius: 999px;
+}
+.cr-arena-sub {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.cr-arena-hero-box {
+  flex-shrink: 0;
+  cursor: pointer;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  padding: 2px;
+}
+
+.cr-big-battle-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cr-big-battle-btn {
+  background: linear-gradient(180deg, #facc15 0%, #ea580c 100%);
+  border: 2.5px solid #fef08a;
+  border-radius: 14px;
+  padding: 10px 14px;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 5px 0 #9a3412, 0 8px 18px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.1s;
+}
+.cr-big-battle-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #9a3412;
+}
+
+.cr-hero-quick-btn {
+  background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+  border: 2px solid #93c5fd;
+  border-radius: 14px;
+  padding: 8px 12px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  box-shadow: 0 5px 0 #1e3a8a;
+  cursor: pointer;
+}
+.cr-hero-quick-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #1e3a8a;
+}
+
+/* 4 Clash Royale Chest Slots */
+.cr-chest-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.cr-chest-slot {
+  border-radius: 12px;
+  padding: 7px 4px;
+  min-height: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 2px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.55);
+  color: #94a3b8;
+  font-size: 9px;
+  font-weight: 900;
+  cursor: default;
+  text-align: center;
+}
+
+.cr-chest-slot.filled {
+  cursor: pointer;
+  border-color: #fef08a;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  animation: crChestPulse 2.1s infinite ease-in-out;
+}
+@keyframes crChestPulse {
+  0%, 100% {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 0 0 0 rgba(250, 204, 21, 0.35);
+  }
+  50% {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), 0 0 12px 2px rgba(250, 204, 21, 0.6);
+  }
+}
+.cr-chest-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+.cr-chest-open-tag {
+  background: #22c55e;
+  color: #052e16;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 8px;
+  font-weight: 900;
+}
+
+/* ============ HERO STUDIO TAB ============ */
+.cr-hero-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cr-hero-stage {
+  background: linear-gradient(180deg, rgba(30, 58, 138, 0.65), rgba(15, 23, 42, 0.94));
+  border: 2px solid rgba(250, 204, 21, 0.55);
+  border-radius: 18px;
+  padding: 10px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+.cr-hero-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.cr-name-badge {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1.5px solid rgba(250, 204, 21, 0.5);
+  border-radius: 10px;
+  padding: 4px 9px;
+  color: #fef08a;
+  font-size: 12px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.cr-edit-ic {
+  font-size: 10px;
+  opacity: 0.8;
+}
+.cr-name-form {
+  display: flex;
+  gap: 4px;
+}
+.cr-name-input {
+  width: 112px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  border: 1.5px solid #facc15;
+  background: #0f172a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.cr-power-chip {
+  background: linear-gradient(90deg, #7c3aed, #2563eb);
+  border: 1.5px solid #c4b5fd;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+}
+
+.cr-stage-canvas-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cr-stage-stats-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cr-stat-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: #cbd5e1;
+  font-weight: 800;
+}
+.cr-stat-line strong {
+  color: #4ade80;
+}
+
+.cr-stage-btns {
+  display: flex;
+  gap: 5px;
+  margin-top: 2px;
+}
+.cr-mini-pill {
+  flex: 1;
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.cr-mini-pill.gold {
+  background: linear-gradient(180deg, #f59e0b, #b45309);
+  border-color: #fef08a;
+  color: #fff;
+}
+
+.cr-equipped-strip {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+  font-weight: 800;
+  color: #cbd5e1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.cr-subtab-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.cr-subtab-btn {
+  padding: 7px 4px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.75);
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.cr-subtab-btn.active {
+  background: linear-gradient(180deg, #2563eb, #1d4ed8);
+  border-color: #93c5fd;
+  color: #fef08a;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.45);
+}
+
+.cr-custom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.cr-part-card {
+  border-radius: 13px;
+  border: 2px solid #475569;
+  padding: 8px;
+  text-align: left;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: transform 0.1s;
+}
+.cr-part-card:active {
+  transform: scale(0.97);
+}
+.cr-part-card.equipped {
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.35);
+}
+.cr-part-card.locked {
+  opacity: 0.82;
+}
+.cr-part-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cr-rarity-pill {
+  font-size: 8px;
+  font-weight: 900;
+  padding: 2px 5px;
+  border-radius: 999px;
+  color: #0f172a;
+}
+.cr-swatch-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+}
+.cr-part-name {
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffffff;
+}
+.cr-part-desc {
+  font-size: 9.5px;
+  color: #cbd5e1;
+  line-height: 1.25;
+}
+.cr-part-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #86efac;
+}
+.cr-part-cta {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #fef08a;
+}
+.cr-emote-big {
+  font-size: 26px;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.cr-battle-launch-btn {
+  width: 100%;
+  padding: 11px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #22c55e, #15803d);
+  border: 2px solid #86efac;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  box-shadow: 0 4px 0 #14532d;
+  cursor: pointer;
+}
+
+/* ============ SHOP / PASS / EVENTS SHARED CARDS ============ */
+.cr-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 2px 8px;
+}
+.cr-section-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fef08a;
+  letter-spacing: 0.03em;
+}
+.cr-section-head span {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #94a3b8;
+}
+
+.cr-card-panel {
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.96));
+  border: 1.8px solid rgba(148, 163, 184, 0.3);
+  border-radius: 15px;
+  padding: 10px;
+  margin-bottom: 9px;
+}
+
+.cr-trophy-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1.5px solid rgba(148, 163, 184, 0.25);
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+.cr-trophy-row.ready {
+  border-color: #facc15;
+  background: linear-gradient(90deg, rgba(250, 204, 21, 0.16), rgba(15, 23, 42, 0.88));
+}
+.cr-trophy-row.claimed {
+  opacity: 0.62;
+}
+.cr-trophy-ic {
+  font-size: 22px;
+  flex-shrink: 0;
+}
+.cr-trophy-body {
+  flex: 1;
+  min-width: 0;
+}
+.cr-trophy-title {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff;
+}
+.cr-trophy-sub {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.cr-claim-btn {
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1.5px solid #86efac;
+  background: linear-gradient(180deg, #22c55e, #15803d);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.cr-claim-btn.disabled {
+  background: #334155;
+  border-color: #64748b;
+  color: #94a3b8;
+  cursor: default;
+}
+
+/* ============ CLASH ROYALE 5-TAB BOTTOM DOCK ============ */
+.cr-bottom-nav {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border-top: 2px solid rgba(59, 130, 246, 0.45);
+  padding: 4px 4px 6px;
+  gap: 3px;
+  z-index: 12;
+}
+
+.cr-nav-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 2px 5px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: transform 0.16s, background 0.16s, color 0.16s;
+}
+.cr-nav-tab .cr-nav-ic {
+  font-size: 18px;
+  line-height: 1;
+}
+.cr-nav-tab.active {
+  background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+  border-color: #facc15;
+  color: #fef08a;
+  transform: translateY(-4px);
+  box-shadow: 0 5px 14px rgba(37, 99, 235, 0.55);
+}
+.cr-nav-pip {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #ef4444;
+  border: 1.5px solid #fff;
+  color: #fff;
+  font-size: 8.5px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

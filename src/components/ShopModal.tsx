@@ -5,18 +5,32 @@ import {
   ACHIEVEMENTS,
   CABINET_THEMES,
   CONSUMABLES,
+  DAILY_CALENDAR,
+  GACHA_CRATES,
   GAME_UPGRADES,
   GEM_PACKS,
+  GachaCrateDef,
   GemPackDef,
   TRAIL_SKINS,
   UNIT_SKINS,
+  WHEEL_WEDGES,
+  WheelWedge,
+  getVipTier,
 } from '../engine/shop';
-import { ArcadeProgress } from '../engine/storage';
+import { ArcadeProgress, getTodayKey } from '../engine/storage';
 import { GameId, GameMeta } from '../engine/types';
 import './shop.css';
 
+export interface GachaRewardResult {
+  title: string;
+  subtitle: string;
+  icon: string;
+  rarity: 'common' | 'epic' | 'mythic';
+}
+
 export interface ShopModalProps {
   progress: ArcadeProgress;
+  initialTab?: ShopTab;
   onClose: () => void;
   onSelectUnitSkin: (skinId: string) => void;
   onSelectTrailSkin: (trailId: string) => void;
@@ -25,12 +39,15 @@ export interface ShopModalProps {
   onBuyConsumable: (consumableId: string) => void;
   onPurchaseGemPack: (packId: string) => void;
   onClaimDailyChest: () => void;
-  onClaimAchievement: (achId: string) => void;
+  onSmashPiggyBank: () => void;
+  onClaimAchievement: (achId: string, track: 'free' | 'premium') => void;
+  onSpinWheelResult: (wedge: WheelWedge, usedFree: boolean, usedTicket: boolean) => void;
+  onOpenCrate: (crateId: GachaCrateDef['id'], useTicket: boolean) => GachaRewardResult | null;
   onOpenFakeAd: () => void;
   isAchievementUnlocked: (achId: string) => boolean;
 }
 
-type ShopTab = 'skins' | 'boosts' | 'vault' | 'pass';
+export type ShopTab = 'skins' | 'boosts' | 'gacha' | 'vault' | 'pass';
 
 interface ToastState {
   message: string;
@@ -39,6 +56,7 @@ interface ToastState {
 
 export default function ShopModal({
   progress,
+  initialTab = 'skins',
   onClose,
   onSelectUnitSkin,
   onSelectTrailSkin,
@@ -47,60 +65,78 @@ export default function ShopModal({
   onBuyConsumable,
   onPurchaseGemPack,
   onClaimDailyChest,
+  onSmashPiggyBank,
   onClaimAchievement,
+  onSpinWheelResult,
+  onOpenCrate,
   onOpenFakeAd,
   isAchievementUnlocked,
 }: ShopModalProps) {
-  const [activeTab, setActiveTab] = useState<ShopTab>('skins');
-  const [boostFilter, setBoostFilter] = useState<'all' | GameId>('all');
+  const [activeTab, setActiveTab] = useState<ShopTab>(initialTab);
+  const [boostFilter, setBoostFilter] = useState<'all' | 'global' | GameId>('all');
   const [checkoutPack, setCheckoutPack] = useState<GemPackDef | null>(null);
+  const [piggyConfirmOpen, setPiggyConfirmOpen] = useState(false);
+  const [gachaReveal, setGachaReveal] = useState<GachaRewardResult | null>(null);
   const [shakeId, setShakeId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
+  // Lucky Wheel animation state
+  const [wheelAngle, setWheelAngle] = useState(0);
+  const [wheelSpinning, setWheelSpinning] = useState(false);
+
+  // Live Flash Sale countdown (4m 59s rolling parody urgency!)
+  const [flashSec, setFlashSec] = useState(299);
+
   const toastTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
+  const wheelTimerRef = useRef<number | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  const todayKey = getTodayKey();
+  const hasFreeSpinToday = progress.freeSpinDate !== todayKey;
+  const vipInfo = getVipTier(progress.vipXp, progress.isVip);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setFlashSec((prev) => (prev <= 1 ? 299 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const gameMetaById = useMemo(() => {
     const map = new Map<GameId, GameMeta>();
-    for (const meta of GAME_CATALOG) {
-      map.set(meta.id, meta);
-    }
+    for (const meta of GAME_CATALOG) map.set(meta.id, meta);
     return map;
   }, []);
 
-  const claimableAchCount = useMemo(() => {
+  const claimablePassCount = useMemo(() => {
     let count = 0;
     for (const ach of ACHIEVEMENTS) {
-      if (
-        isAchievementUnlocked(ach.id) &&
-        !progress.claimedAchievements.includes(ach.id)
-      ) {
-        count += 1;
-      }
+      if (!isAchievementUnlocked(ach.id)) continue;
+      if (!progress.claimedAchievements.includes(ach.id)) count += 1;
+      if (progress.hasBattlePass && !progress.claimedPremiumPass.includes(ach.id)) count += 1;
     }
     return count;
-  }, [isAchievementUnlocked, progress.claimedAchievements]);
+  }, [
+    isAchievementUnlocked,
+    progress.claimedAchievements,
+    progress.claimedPremiumPass,
+    progress.hasBattlePass,
+  ]);
 
   const showToast = useCallback((message: string, tone: 'success' | 'warn' = 'success') => {
     setToast({ message, tone });
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
       toastTimerRef.current = null;
-    }, 2300);
+    }, 2400);
   }, []);
 
   const triggerShake = useCallback((id: string) => {
     setShakeId(null);
-    window.requestAnimationFrame(() => {
-      setShakeId(id);
-    });
-    if (shakeTimerRef.current !== null) {
-      window.clearTimeout(shakeTimerRef.current);
-    }
+    window.requestAnimationFrame(() => setShakeId(id));
+    if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
     shakeTimerRef.current = window.setTimeout(() => {
       setShakeId(null);
       shakeTimerRef.current = null;
@@ -111,39 +147,35 @@ export default function ShopModal({
     return () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (shakeTimerRef.current !== null) window.clearTimeout(shakeTimerRef.current);
+      if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
     };
   }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (checkoutPack) {
-          setCheckoutPack(null);
-        } else {
-          onClose();
-        }
+        if (gachaReveal) setGachaReveal(null);
+        else if (piggyConfirmOpen) setPiggyConfirmOpen(false);
+        else if (checkoutPack) setCheckoutPack(null);
+        else onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [checkoutPack, onClose]);
+  }, [checkoutPack, gachaReveal, piggyConfirmOpen, onClose]);
 
   const switchTab = (tab: ShopTab) => {
     audio.unlock();
     audio.playPop(true);
     setActiveTab(tab);
-    if (bodyRef.current) {
-      bodyRef.current.scrollTop = 0;
-    }
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
   };
 
   const jumpToVault = (reason: string) => {
     audio.unlock();
     audio.playPop(false);
     setActiveTab('vault');
-    if (bodyRef.current) {
-      bodyRef.current.scrollTop = 0;
-    }
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
     showToast(reason, 'warn');
   };
 
@@ -173,8 +205,8 @@ export default function ShopModal({
       triggerShake(`skin-${skin.id}`);
       showToast(
         gCost > 0
-          ? `Need ${gCost} 💎 — Watch a 3s Fake Ad in 💎 VAULT!`
-          : `Need ${cCost} 🪙 — Claim Free Chest or play stages!`,
+          ? `Need ${gCost} 💎 — Watch a 3s Fake Ad or Spin in 🎰 GACHA!`
+          : `Need ${cCost} 🪙 — Claim Daily Calendar in 💎 VAULT!`,
         'warn'
       );
       return;
@@ -203,12 +235,7 @@ export default function ShopModal({
     if (progress.coins < cCost || progress.gems < gCost) {
       audio.playGateNegative();
       triggerShake(`trail-${trail.id}`);
-      showToast(
-        gCost > 0
-          ? `Need ${gCost} 💎 — Grab free gems in 💎 VAULT!`
-          : `Need ${cCost} 🪙 — Grab Daily Chest in 💎 VAULT!`,
-        'warn'
-      );
+      showToast(`Not enough funds! Grab loot in 💎 VAULT or 🎰 GACHA!`, 'warn');
       return;
     }
     onSelectTrailSkin(trail.id);
@@ -235,12 +262,7 @@ export default function ShopModal({
     if (progress.coins < cCost || progress.gems < gCost) {
       audio.playGateNegative();
       triggerShake(`theme-${theme.id}`);
-      showToast(
-        gCost > 0
-          ? `Need ${gCost} 💎 — Visit 💎 VAULT for free gems!`
-          : `Need ${cCost} 🪙 — Visit 💎 VAULT for bonus coins!`,
-        'warn'
-      );
+      showToast(`Not enough funds! Visit 💎 VAULT for free loot!`, 'warn');
       return;
     }
     onSelectTheme(theme.id);
@@ -270,7 +292,7 @@ export default function ShopModal({
     const curLvl = progress.upgrades[upg.id] || 0;
     if (curLvl >= upg.maxLevel) return;
     if (upg.requiresVip && !progress.isVip) {
-      jumpToVault('👑 Sun Temple Gold requires Royal VIP Pass!');
+      jumpToVault('👑 Requires Royal VIP Pass in the Vault!');
       return;
     }
     const cCost = upg.costsCoins ? upg.costsCoins[curLvl] || 0 : 0;
@@ -278,12 +300,7 @@ export default function ShopModal({
     if (progress.coins < cCost || progress.gems < gCost) {
       audio.playGateNegative();
       triggerShake(`upg-${upg.id}`);
-      showToast(
-        gCost > 0
-          ? `Need ${gCost} 💎 — Watch a 3s Fake Ad in 💎 VAULT!`
-          : `Need ${cCost} 🪙 — Claim Free Chest in 💎 VAULT!`,
-        'warn'
-      );
+      showToast(`Need more ${gCost > 0 ? 'Gems 💎' : 'Coins 🪙'} — Visit 💎 VAULT!`, 'warn');
       return;
     }
     onBuyUpgrade(upg.id);
@@ -293,7 +310,7 @@ export default function ShopModal({
   const handleConfirmPack = () => {
     if (!checkoutPack) return;
     audio.unlock();
-    audio.playWin();
+    audio.playJackpot();
     const pack = checkoutPack;
     onPurchaseGemPack(pack.id);
     setCheckoutPack(null);
@@ -302,11 +319,101 @@ export default function ShopModal({
     );
   };
 
+  // Weighted Lucky Wheel Spin!
+  const handleSpinWheel = (mode: 'free' | 'ticket' | 'gems') => {
+    if (wheelSpinning) return;
+    audio.unlock();
+    if (mode === 'free' && !hasFreeSpinToday) return;
+    if (mode === 'ticket' && progress.tickets < 1) {
+      audio.playGateNegative();
+      showToast('Need 1 🎟️ Key! Claim Daily Calendar or Vault packs!', 'warn');
+      return;
+    }
+    if (mode === 'gems' && progress.gems < 40) {
+      audio.playGateNegative();
+      showToast('Need 40 💎! Watch a 3s Fake Ad in 💎 VAULT!', 'warn');
+      return;
+    }
+
+    const totalWeight = WHEEL_WEDGES.reduce((s, w) => s + w.weight, 0);
+    let r = Math.random() * totalWeight;
+    let pickIdx = 0;
+    for (let i = 0; i < WHEEL_WEDGES.length; i++) {
+      r -= WHEEL_WEDGES[i].weight;
+      if (r <= 0) {
+        pickIdx = i;
+        break;
+      }
+    }
+    const chosen = WHEEL_WEDGES[pickIdx];
+    const segAngle = 360 / WHEEL_WEDGES.length;
+    // Align chosen wedge center under the top 12 o'clock pointer (0 deg)
+    const targetMod = (360 - (pickIdx * segAngle + segAngle / 2)) % 360;
+    const currentMod = ((wheelAngle % 360) + 360) % 360;
+    const delta = ((targetMod - currentMod) + 360) % 360;
+    const nextAngle = wheelAngle + 360 * 5 + delta;
+
+    setWheelSpinning(true);
+    setWheelAngle(nextAngle);
+
+    // Ticking SFX ramp
+    for (let t = 0; t < 16; t++) {
+      const delay = t * t * 11;
+      window.setTimeout(() => audio.playSlotTick(0.95 + t * 0.02), delay);
+    }
+
+    wheelTimerRef.current = window.setTimeout(() => {
+      setWheelSpinning(false);
+      onSpinWheelResult(chosen, mode === 'free', mode === 'ticket');
+      if (chosen.isJackpot) audio.playJackpot();
+      else audio.playWin();
+      setGachaReveal({
+        title: chosen.isJackpot ? '👑 WHEEL JACKPOT!!' : chosen.label,
+        subtitle: chosen.isJackpot
+          ? 'UNBELIEVABLE! +500 💎 +1,000 🪙 + Galaxy Astral Skin!'
+          : 'Added directly to your Arcade Wallet!',
+        icon: chosen.icon,
+        rarity: chosen.isJackpot ? 'mythic' : chosen.gems && chosen.gems >= 100 ? 'epic' : 'common',
+      });
+    }, 3150);
+  };
+
+  const handleCratePull = (crate: GachaCrateDef, useTicket: boolean) => {
+    audio.unlock();
+    if (useTicket && progress.tickets < 1) {
+      audio.playGateNegative();
+      showToast('No 🎟️ Keys left! Spin the Wheel or check 💎 VAULT!', 'warn');
+      return;
+    }
+    if (!useTicket) {
+      if (crate.priceCoins && progress.coins < crate.priceCoins) {
+        audio.playGateNegative();
+        triggerShake(`crate-${crate.id}`);
+        showToast(`Need ${crate.priceCoins} 🪙!`, 'warn');
+        return;
+      }
+      if (crate.priceGems && progress.gems < crate.priceGems) {
+        audio.playGateNegative();
+        triggerShake(`crate-${crate.id}`);
+        showToast(`Need ${crate.priceGems} 💎! Watch a 3s Ad in VAULT!`, 'warn');
+        return;
+      }
+    }
+    const res = onOpenCrate(crate.id, useTicket);
+    if (res) {
+      if (res.rarity === 'mythic') audio.playJackpot();
+      else audio.playWin();
+      setGachaReveal(res);
+    }
+  };
+
   const filteredConsumables = useMemo(
     () =>
       boostFilter === 'all'
         ? CONSUMABLES
-        : CONSUMABLES.filter((c) => c.gameId === boostFilter),
+        : boostFilter === 'global'
+          ? []
+          : CONSUMABLES.filter((c) => c.gameId === boostFilter),
     [boostFilter]
   );
 
@@ -318,8 +425,22 @@ export default function ShopModal({
     [boostFilter]
   );
 
-  const claimedCount = progress.claimedAchievements.length;
-  const passPct = Math.round((claimedCount / Math.max(1, ACHIEVEMENTS.length)) * 100);
+  const wheelGradient = useMemo(() => {
+    const step = 360 / WHEEL_WEDGES.length;
+    const stops = WHEEL_WEDGES.map(
+      (w, idx) => `${w.color} ${idx * step}deg ${(idx + 1) * step}deg`
+    );
+    return `conic-gradient(${stops.join(', ')})`;
+  }, []);
+
+  const flashMin = String(Math.floor(flashSec / 60)).padStart(2, '0');
+  const flashRem = String(flashSec % 60).padStart(2, '0');
+
+  const claimedFreeCount = progress.claimedAchievements.length;
+  const passPct = Math.round((claimedFreeCount / Math.max(1, ACHIEVEMENTS.length)) * 100);
+  const nextDailyIndex = progress.dailyChestClaimed
+    ? Math.max(0, (progress.dailyStreak - 1) % 7)
+    : progress.dailyStreak % 7;
 
   return (
     <div className="shop-overlay" role="dialog" aria-modal="true" aria-label="Arcade Shop">
@@ -328,9 +449,9 @@ export default function ShopModal({
         <div className="shop-header-top">
           <div className="shop-title-wrap">
             <h2 className="shop-title">🛒 ARCADE SHOP</h2>
-            {progress.isVip && (
+            {vipInfo.tier > 0 && (
               <span className="shop-vip-pill">
-                {progress.isWhale ? '🐋 WHALE VIP' : '👑 VIP'}
+                {vipInfo.icon} {vipInfo.name}
               </span>
             )}
           </div>
@@ -367,6 +488,14 @@ export default function ShopModal({
             <span>💎 {progress.gems.toLocaleString()}</span>
             <span className="shop-wallet-plus">+</span>
           </button>
+          <button
+            type="button"
+            className="shop-wallet-pill tickets"
+            onClick={() => switchTab('gacha')}
+            title="Gacha Keys"
+          >
+            <span>🎟️ {progress.tickets}</span>
+          </button>
         </div>
 
         <div className="shop-tabs" role="tablist">
@@ -395,6 +524,20 @@ export default function ShopModal({
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'gacha'}
+            className={`shop-tab gacha ${activeTab === 'gacha' ? 'active' : ''}`}
+            onClick={() => switchTab('gacha')}
+          >
+            <span className="shop-tab-icon">🎰</span>
+            <span>GACHA</span>
+            {(hasFreeSpinToday || progress.tickets > 0) && (
+              <span className="shop-tab-dot">!</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'vault'}
             className={`shop-tab vault ${activeTab === 'vault' ? 'active' : ''}`}
             onClick={() => switchTab('vault')}
@@ -413,8 +556,8 @@ export default function ShopModal({
           >
             <span className="shop-tab-icon">🏆</span>
             <span>PASS</span>
-            {claimableAchCount > 0 && (
-              <span className="shop-tab-dot">{claimableAchCount}</span>
+            {claimablePassCount > 0 && (
+              <span className="shop-tab-dot">{claimablePassCount}</span>
             )}
           </button>
         </div>
@@ -424,7 +567,6 @@ export default function ShopModal({
       <div className="shop-body" ref={bodyRef}>
         {activeTab === 'skins' && (
           <>
-            {/* Hero & Tower Skins */}
             <section className="shop-section">
               <div className="shop-section-head">
                 <h3 className="shop-section-title">🛡️ Hero &amp; Tower Skins</h3>
@@ -447,10 +589,10 @@ export default function ShopModal({
                   const badgeTone = skin.requiresWhale
                     ? 'whale'
                     : skin.requiresVip
-                    ? 'vip'
-                    : gCost > 0
-                    ? 'gems'
-                    : '';
+                      ? 'vip'
+                      : gCost > 0
+                        ? 'gems'
+                        : '';
 
                   return (
                     <div
@@ -471,15 +613,9 @@ export default function ShopModal({
                           background: `radial-gradient(circle at 50% 42%, ${skin.dark} 0%, #090e1f 92%)`,
                         }}
                       >
-                        <div
-                          className="skin-emblem-aura"
-                          style={{ background: skin.glow }}
-                        />
+                        <div className="skin-emblem-aura" style={{ background: skin.glow }} />
                         <div className="skin-hero-mini">
-                          <div
-                            className="skin-cape"
-                            style={{ background: skin.cape }}
-                          />
+                          <div className="skin-cape" style={{ background: skin.cape }} />
                           <div
                             className="skin-torso"
                             style={{
@@ -493,10 +629,7 @@ export default function ShopModal({
                               borderColor: skin.helmetTrim,
                             }}
                           >
-                            <div
-                              className="skin-crest"
-                              style={{ background: skin.accent }}
-                            />
+                            <div className="skin-crest" style={{ background: skin.accent }} />
                             <div className="skin-visor">
                               <span
                                 className="skin-eye"
@@ -572,7 +705,6 @@ export default function ShopModal({
               </div>
             </section>
 
-            {/* Trail & Particle FX */}
             <section className="shop-section">
               <div className="shop-section-head">
                 <h3 className="shop-section-title">✨ Trail &amp; Particle FX</h3>
@@ -598,9 +730,7 @@ export default function ShopModal({
                       } ${shakeId === `trail-${trail.id}` ? 'shake' : ''}`}
                     >
                       {trail.badge && (
-                        <span
-                          className={`shop-card-badge ${trail.requiresVip ? 'vip' : ''}`}
-                        >
+                        <span className={`shop-card-badge ${trail.requiresVip ? 'vip' : ''}`}>
                           {trail.badge}
                         </span>
                       )}
@@ -674,7 +804,6 @@ export default function ShopModal({
               </div>
             </section>
 
-            {/* Arcade Cabinet Themes */}
             <section className="shop-section">
               <div className="shop-section-head">
                 <h3 className="shop-section-title">📱 Arcade Cabinet Themes</h3>
@@ -700,9 +829,7 @@ export default function ShopModal({
                       } ${shakeId === `theme-${theme.id}` ? 'shake' : ''}`}
                     >
                       {theme.badge && (
-                        <span
-                          className={`shop-card-badge ${theme.requiresVip ? 'vip' : ''}`}
-                        >
+                        <span className={`shop-card-badge ${theme.requiresVip ? 'vip' : ''}`}>
                           {theme.badge}
                         </span>
                       )}
@@ -766,18 +893,26 @@ export default function ShopModal({
 
         {activeTab === 'boosts' && (
           <>
-            {/* Game Filter Pills */}
             <div className="shop-filter-bar" role="group" aria-label="Filter boosts by game">
               <button
                 type="button"
                 className={`shop-filter-chip ${boostFilter === 'all' ? 'active' : ''}`}
                 onClick={() => {
-                  audio.unlock();
                   audio.playPop(true);
                   setBoostFilter('all');
                 }}
               >
-                ALL GAMES
+                ALL
+              </button>
+              <button
+                type="button"
+                className={`shop-filter-chip ${boostFilter === 'global' ? 'active' : ''}`}
+                onClick={() => {
+                  audio.playPop(true);
+                  setBoostFilter('global');
+                }}
+              >
+                🌐 GLOBAL
               </button>
               {GAME_CATALOG.map((meta) => (
                 <button
@@ -785,7 +920,6 @@ export default function ShopModal({
                   type="button"
                   className={`shop-filter-chip ${boostFilter === meta.id ? 'active' : ''}`}
                   onClick={() => {
-                    audio.unlock();
                     audio.playPop(true);
                     setBoostFilter(meta.id);
                   }}
@@ -795,7 +929,6 @@ export default function ShopModal({
               ))}
             </div>
 
-            {/* Consumable Power-Up Crates */}
             {filteredConsumables.length > 0 && (
               <section className="shop-section">
                 <div className="shop-section-head">
@@ -814,9 +947,7 @@ export default function ShopModal({
                     return (
                       <div
                         key={item.id}
-                        className={`shop-row-card ${
-                          shakeId === `cons-${item.id}` ? 'shake' : ''
-                        }`}
+                        className={`shop-row-card ${shakeId === `cons-${item.id}` ? 'shake' : ''}`}
                       >
                         <div className="shop-row-icon">{item.icon}</div>
                         <div className="shop-row-body">
@@ -857,16 +988,15 @@ export default function ShopModal({
               </section>
             )}
 
-            {/* Permanent Game Upgrades */}
             <section className="shop-section">
               <div className="shop-section-head">
-                <h3 className="shop-section-title">⚡ Permanent Game Upgrades</h3>
+                <h3 className="shop-section-title">⚡ Permanent Upgrades</h3>
                 <span className="shop-section-sub">ALWAYS ACTIVE</span>
               </div>
 
               <div className="shop-stack">
                 {filteredUpgrades.map((upg) => {
-                  const meta = gameMetaById.get(upg.gameId);
+                  const meta = upg.gameId === 'global' ? null : gameMetaById.get(upg.gameId);
                   const curLvl = progress.upgrades[upg.id] || 0;
                   const isMaxed = curLvl >= upg.maxLevel;
                   const vipLocked = !isMaxed && Boolean(upg.requiresVip) && !progress.isVip;
@@ -877,14 +1007,12 @@ export default function ShopModal({
                   return (
                     <div
                       key={upg.id}
-                      className={`shop-row-card ${
-                        shakeId === `upg-${upg.id}` ? 'shake' : ''
-                      }`}
+                      className={`shop-row-card ${shakeId === `upg-${upg.id}` ? 'shake' : ''}`}
                     >
                       <div className="shop-row-icon">{upg.icon}</div>
                       <div className="shop-row-body">
                         <div className="shop-row-top-meta">
-                          {meta && (
+                          {meta ? (
                             <span
                               className="shop-game-badge"
                               style={{
@@ -893,9 +1021,25 @@ export default function ShopModal({
                             >
                               {meta.icon} {meta.title}
                             </span>
+                          ) : (
+                            <span
+                              className="shop-game-badge"
+                              style={{
+                                background: 'linear-gradient(135deg, #F59E0B, #EC4899)',
+                              }}
+                            >
+                              🌐 ALL 7 GAMES
+                            </span>
                           )}
                           {upg.requiresVip && (
-                            <span className="shop-owned-chip" style={{ color: '#fde047', borderColor: 'rgba(250,204,21,0.5)', background: 'rgba(245,158,11,0.18)' }}>
+                            <span
+                              className="shop-owned-chip"
+                              style={{
+                                color: '#fde047',
+                                borderColor: 'rgba(250,204,21,0.5)',
+                                background: 'rgba(245,158,11,0.18)',
+                              }}
+                            >
                               👑 VIP
                             </span>
                           )}
@@ -949,42 +1093,243 @@ export default function ShopModal({
           </>
         )}
 
-        {activeTab === 'vault' && (
+        {activeTab === 'gacha' && (
           <>
-            {/* Free Daily Chest Banner */}
-            <div className={`vault-banner daily ${progress.dailyChestClaimed ? 'claimed' : ''}`}>
-              <div
-                className={`vault-banner-icon ${!progress.dailyChestClaimed ? 'bounce' : ''}`}
-              >
-                {progress.dailyChestClaimed ? '✅' : '🎁'}
+            {/* Animated Lucky Prize Wheel */}
+            <div className="wheel-card">
+              <div className="shop-section-head" style={{ marginBottom: 4 }}>
+                <h3 className="shop-section-title">🎡 LUCKY PRIZE WHEEL</h3>
+                <span className="shop-section-sub">JACKPOT: 500 💎 + SKIN!</span>
               </div>
-              <div className="vault-banner-body">
-                <h3 className="vault-banner-title">FREE DAILY CHEST</h3>
-                <p className="vault-banner-sub">+250 🪙 Coins &amp; +25 💎 Gems</p>
-              </div>
-              {progress.dailyChestClaimed ? (
-                <button type="button" className="vault-banner-cta done" disabled>
-                  ✓ CLAIMED!
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="vault-banner-cta"
-                  onClick={() => {
-                    onClaimDailyChest();
-                    showToast('🎁 Daily Chest Claimed! +250 🪙 & +25 💎');
+
+              <div className="wheel-stage">
+                <div className="wheel-pointer" aria-hidden="true">
+                  🔻
+                </div>
+                <div
+                  className="wheel-disc"
+                  style={{
+                    background: wheelGradient,
+                    transform: `rotate(${wheelAngle}deg)`,
                   }}
                 >
-                  CLAIM FREE!
+                  {WHEEL_WEDGES.map((w, idx) => {
+                    const deg = idx * (360 / WHEEL_WEDGES.length) + 360 / WHEEL_WEDGES.length / 2;
+                    return (
+                      <span
+                        key={w.id}
+                        className="wheel-label"
+                        style={{
+                          transform: `rotate(${deg - 90}deg) translate(32px, -6px)`,
+                        }}
+                      >
+                        {w.shortLabel}
+                      </span>
+                    );
+                  })}
+                </div>
+                <div className="wheel-hub" aria-hidden="true">
+                  🎰
+                </div>
+              </div>
+
+              <div className="wheel-actions">
+                {hasFreeSpinToday ? (
+                  <button
+                    type="button"
+                    className="wheel-spin-btn"
+                    disabled={wheelSpinning}
+                    onClick={() => handleSpinWheel('free')}
+                  >
+                    {wheelSpinning ? 'SPINNING...' : '🎁 FREE DAILY SPIN!'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="wheel-spin-btn"
+                    disabled={wheelSpinning}
+                    onClick={() => handleSpinWheel('gems')}
+                  >
+                    {wheelSpinning ? 'SPINNING...' : '💎 SPIN (40 💎)'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="wheel-spin-btn ticket"
+                  disabled={wheelSpinning || progress.tickets <= 0}
+                  onClick={() => handleSpinWheel('ticket')}
+                >
+                  🎟️ KEY SPIN ({progress.tickets})
                 </button>
-              )}
+              </div>
             </div>
 
-            {/* Watch 3s Fake Ad Neon Green Banner */}
+            {/* 3-Tier Gacha Mystery Loot Crates */}
+            <section className="shop-section">
+              <div className="shop-section-head">
+                <h3 className="shop-section-title">🎁 Mystery Gacha Crates</h3>
+                <span className="shop-section-sub">
+                  MYTHIC PITY: {progress.gachaPity}/5
+                </span>
+              </div>
+
+              <div className="shop-stack">
+                {GACHA_CRATES.map((crate) => (
+                  <div
+                    key={crate.id}
+                    className={`crate-card ${shakeId === `crate-${crate.id}` ? 'shake' : ''}`}
+                    style={{
+                      background: `linear-gradient(135deg, ${crate.accentFrom} 0%, ${crate.accentTo} 100%)`,
+                    }}
+                  >
+                    <div className="crate-icon">{crate.icon}</div>
+                    <div className="crate-body">
+                      <h4 className="crate-title">{crate.name}</h4>
+                      <p className="crate-desc">{crate.tagline}</p>
+                      <div className="crate-odds">{crate.oddsLabel}</div>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      {crate.canUseTicket && progress.tickets > 0 && (
+                        <button
+                          type="button"
+                          className="shop-action-btn claim"
+                          onClick={() => handleCratePull(crate, true)}
+                        >
+                          🎟️ 1 KEY
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={`shop-action-btn ${
+                          crate.priceGems ? 'buy-gems' : 'buy-coins'
+                        }`}
+                        onClick={() => handleCratePull(crate, false)}
+                      >
+                        {crate.priceGems ? `💎 ${crate.priceGems}` : `🪙 ${crate.priceCoins}`}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+
+        {activeTab === 'vault' && (
+          <>
+            {/* VIP 1–5 Progress Card */}
+            <div className="vip-tier-card">
+              <div className="vip-tier-head">
+                <span>
+                  {vipInfo.icon} {vipInfo.name} STATUS
+                </span>
+                <span style={{ color: '#4ade80' }}>+{vipInfo.coinBonusPct}% COINS FOREVER</span>
+              </div>
+              <div className="vip-xp-track">
+                <div
+                  className="vip-xp-fill"
+                  style={{
+                    width: vipInfo.nextXp
+                      ? `${Math.min(
+                          100,
+                          Math.round(
+                            ((progress.vipXp - vipInfo.minXp) /
+                              Math.max(1, vipInfo.nextXp - vipInfo.minXp)) *
+                              100
+                          )
+                        )}%`
+                      : '100%',
+                  }}
+                />
+              </div>
+              <div className="vip-tier-sub">
+                {vipInfo.nextXp
+                  ? `${progress.vipXp}/${vipInfo.nextXp} VIP XP to next tier • Every Vault pack grants VIP XP!`
+                  : 'MAX MYTHIC WHALE TIER REACHED! +100% COINS ON EVERY WIN!'}
+              </div>
+            </div>
+
+            {/* 7-Day Daily Streak Calendar */}
+            <div className="daily-cal-card">
+              <div className="daily-cal-head">
+                <h3 className="daily-cal-title">
+                  📅 7-DAY STREAK (DAY {(progress.dailyStreak % 7) + (progress.dailyChestClaimed ? 0 : 1)}/7)
+                </h3>
+                {progress.dailyChestClaimed ? (
+                  <span className="shop-owned-chip">✓ CLAIMED TODAY</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="vault-banner-cta"
+                    style={{ padding: '5px 10px', fontSize: 11 }}
+                    onClick={() => {
+                      onClaimDailyChest();
+                      showToast(`🎁 Day ${nextDailyIndex + 1} Streak Claimed!`);
+                    }}
+                  >
+                    CLAIM FREE!
+                  </button>
+                )}
+              </div>
+              <div className="daily-cal-grid">
+                {DAILY_CALENDAR.map((d, idx) => {
+                  const isClaimed =
+                    idx < (progress.dailyChestClaimed ? ((progress.dailyStreak - 1) % 7) + 1 : progress.dailyStreak % 7);
+                  const isToday = !progress.dailyChestClaimed && idx === nextDailyIndex;
+                  return (
+                    <div
+                      key={d.day}
+                      className={`daily-day-cell ${isClaimed ? 'claimed' : ''} ${
+                        isToday ? 'today' : ''
+                      }`}
+                    >
+                      <span className="daily-day-num">D{d.day}</span>
+                      <span className="daily-day-icon">{isClaimed ? '✅' : d.icon}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="vip-tier-sub" style={{ textAlign: 'center' }}>
+                Today: <strong style={{ color: '#fde047' }}>{DAILY_CALENDAR[nextDailyIndex].label}</strong>
+              </div>
+            </div>
+
+            {/* Piggy Bank Smasher */}
+            <div className="piggy-card">
+              <div className="piggy-icon">🐷</div>
+              <div className="piggy-body">
+                <h3 className="piggy-title">GEM PIGGY BANK</h3>
+                <p className="piggy-sub">
+                  {progress.piggyGems}/500 💎 saved from stage wins!
+                </p>
+                <div className="piggy-bar">
+                  <div
+                    className="piggy-bar-fill"
+                    style={{ width: `${Math.min(100, (progress.piggyGems / 500) * 100)}%` }}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                className="piggy-btn"
+                disabled={progress.piggyGems <= 0}
+                onClick={() => {
+                  audio.unlock();
+                  audio.playPop(true);
+                  setPiggyConfirmOpen(true);
+                }}
+              >
+                SMASH! $2.99*
+              </button>
+            </div>
+
+            {/* Watch 3s Fake Ad Banner */}
             <div className="vault-banner fakead">
               <div className="vault-banner-icon bounce">📺</div>
               <div className="vault-banner-body">
-                <h3 className="vault-banner-title">WATCH 3s FAKE AD</h3>
+                <h3 className="vault-banner-title">
+                  {progress.hasNoAdsPass ? 'INSTANT AD REWARD (NO-ADS!)' : 'WATCH 3s FAKE AD'}
+                </h3>
                 <p className="vault-banner-sub">
                   FREE +50 💎 &amp; +200 🪙 — Unlimited!
                   {progress.adsWatched > 0 ? ` (${progress.adsWatched} watched)` : ''}
@@ -999,61 +1344,75 @@ export default function ShopModal({
                   onOpenFakeAd();
                 }}
               >
-                ▶ WATCH
+                {progress.hasNoAdsPass ? '⚡ CLAIM' : '▶ WATCH'}
               </button>
             </div>
 
-            {/* VIP Pass & Gem / Whale Packs */}
+            {/* Flash Sale Countdown + Gem & Whale Packs */}
             <section className="shop-section">
+              <div className="flash-sale-strip">
+                <span>🔥 LIMITED FLASH SALE • 999% VALUE!</span>
+                <span className="flash-timer-pill">
+                  ⏱️ 00:{flashMin}:{flashRem}
+                </span>
+              </div>
+
               <div className="shop-section-head">
-                <h3 className="shop-section-title">👑 VIP Pass &amp; Gem Vault</h3>
+                <h3 className="shop-section-title">👑 VIP, Passes &amp; Gem Vault</h3>
                 <span className="shop-section-sub">PARODY $0.00 STORE</span>
               </div>
 
               <div className="shop-stack">
-                {GEM_PACKS.map((pack) => (
-                  <button
-                    key={pack.id}
-                    type="button"
-                    className="gem-pack-card"
-                    style={{
-                      background: `linear-gradient(135deg, ${pack.accentFrom} 0%, ${pack.accentTo} 100%)`,
-                    }}
-                    onClick={() => {
-                      audio.unlock();
-                      audio.playPop(true);
-                      setCheckoutPack(pack);
-                    }}
-                  >
-                    {pack.ribbon && <span className="gem-pack-ribbon">{pack.ribbon}</span>}
-                    <div className="gem-pack-icon">{pack.icon}</div>
-                    <div className="gem-pack-body">
-                      <h4 className="gem-pack-title">
-                        <span>{pack.name}</span>
-                        {pack.grantsVip && progress.isVip && !pack.grantsWhale && (
-                          <span className="gem-loot-chip">ACTIVE ✓</span>
-                        )}
-                        {pack.grantsWhale && progress.isWhale && (
-                          <span className="gem-loot-chip">OWNED ✓</span>
-                        )}
-                      </h4>
-                      <p className="gem-pack-tagline">{pack.tagline}</p>
-                      <div className="gem-pack-loot">
-                        <span className="gem-loot-chip">
-                          💎 +{pack.gems.toLocaleString()}
-                        </span>
-                        <span className="gem-loot-chip">
-                          🪙 +{pack.bonusCoins.toLocaleString()}
-                        </span>
-                        {pack.grantsVip && <span className="gem-loot-chip">👑 VIP</span>}
-                        {pack.bonusNukes && (
-                          <span className="gem-loot-chip">☢️ +{pack.bonusNukes}</span>
-                        )}
+                {GEM_PACKS.map((pack) => {
+                  const alreadyBoughtOneTime =
+                    pack.oneTime && progress.purchasedPackIds.includes(pack.id);
+                  return (
+                    <button
+                      key={pack.id}
+                      type="button"
+                      className="gem-pack-card"
+                      disabled={alreadyBoughtOneTime}
+                      style={{
+                        opacity: alreadyBoughtOneTime ? 0.55 : 1,
+                        background: `linear-gradient(135deg, ${pack.accentFrom} 0%, ${pack.accentTo} 100%)`,
+                      }}
+                      onClick={() => {
+                        audio.unlock();
+                        audio.playPop(true);
+                        setCheckoutPack(pack);
+                      }}
+                    >
+                      {pack.ribbon && <span className="gem-pack-ribbon">{pack.ribbon}</span>}
+                      <div className="gem-pack-icon">{pack.icon}</div>
+                      <div className="gem-pack-body">
+                        <h4 className="gem-pack-title">
+                          <span>{pack.name}</span>
+                          {alreadyBoughtOneTime && <span className="gem-loot-chip">CLAIMED ✓</span>}
+                          {pack.grantsBattlePass && progress.hasBattlePass && (
+                            <span className="gem-loot-chip">ACTIVE ✓</span>
+                          )}
+                          {pack.grantsNoAds && progress.hasNoAdsPass && (
+                            <span className="gem-loot-chip">ACTIVE ✓</span>
+                          )}
+                        </h4>
+                        <p className="gem-pack-tagline">{pack.tagline}</p>
+                        <div className="gem-pack-loot">
+                          <span className="gem-loot-chip">💎 +{pack.gems.toLocaleString()}</span>
+                          <span className="gem-loot-chip">
+                            🪙 +{pack.bonusCoins.toLocaleString()}
+                          </span>
+                          {pack.bonusTickets && (
+                            <span className="gem-loot-chip">🎟️ +{pack.bonusTickets}</span>
+                          )}
+                          <span className="gem-loot-chip">+{pack.vipXp} VIP XP</span>
+                        </div>
                       </div>
-                    </div>
-                    <span className="gem-pack-price-pill">{pack.fakePrice}</span>
-                  </button>
-                ))}
+                      <span className="gem-pack-price-pill">
+                        {alreadyBoughtOneTime ? 'DONE' : pack.fakePrice}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="vault-footnote">
@@ -1067,61 +1426,101 @@ export default function ShopModal({
           <>
             <div className="pass-summary-card">
               <div className="pass-summary-top">
-                <span>🏆 SEASON PASS MILESTONES</span>
+                <span>🏆 SEASON 1 BATTLE PASS</span>
                 <span style={{ color: '#fde047' }}>
-                  {claimedCount}/{ACHIEVEMENTS.length} CLAIMED
+                  {claimedFreeCount}/{ACHIEVEMENTS.length} TIERS
                 </span>
               </div>
               <div className="pass-progress-track">
                 <div className="pass-progress-fill" style={{ width: `${passPct}%` }} />
               </div>
+              {!progress.hasBattlePass && (
+                <button
+                  type="button"
+                  className="checkout-confirm-btn"
+                  style={{ marginTop: 10, padding: '8px 12px', fontSize: 13 }}
+                  onClick={() => {
+                    const bp = GEM_PACKS.find((p) => p.id === 'pack-battle-pass');
+                    if (bp) setCheckoutPack(bp);
+                  }}
+                >
+                  👑 UNLOCK PREMIUM TRACK ($9.99* → $0.00 FREE!)
+                </button>
+              )}
             </div>
 
             <div className="shop-stack">
               {ACHIEVEMENTS.map((ach) => {
-                const claimed = progress.claimedAchievements.includes(ach.id);
                 const unlocked = isAchievementUnlocked(ach.id);
-                const canClaim = unlocked && !claimed;
+                const freeClaimed = progress.claimedAchievements.includes(ach.id);
+                const premClaimed = progress.claimedPremiumPass.includes(ach.id);
+                const canClaimFree = unlocked && !freeClaimed;
+                const canClaimPrem = unlocked && progress.hasBattlePass && !premClaimed;
 
                 return (
                   <div
                     key={ach.id}
-                    className={`shop-row-card ${canClaim ? 'ach-ready' : ''} ${
-                      claimed ? 'ach-claimed' : ''
-                    }`}
+                    className={`shop-row-card ${canClaimFree || canClaimPrem ? 'ach-ready' : ''}`}
+                    style={{ flexDirection: 'column', alignItems: 'stretch' }}
                   >
-                    <div className="shop-row-icon">{ach.icon}</div>
-                    <div className="shop-row-body">
-                      <h4 className="shop-row-title">{ach.title}</h4>
-                      <p className="shop-row-desc">{ach.desc}</p>
-                      <div className="ach-rewards">
-                        <span className="ach-reward-chip">+{ach.rewardCoins} 🪙</span>
-                        <span className="ach-reward-chip gems">+{ach.rewardGems} 💎</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div className="shop-row-icon">{ach.icon}</div>
+                      <div className="shop-row-body">
+                        <h4 className="shop-row-title">{ach.title}</h4>
+                        <p className="shop-row-desc">{ach.desc}</p>
                       </div>
                     </div>
-                    <div className="shop-row-right">
-                      {claimed ? (
-                        <button type="button" className="shop-action-btn equipped" disabled>
-                          CLAIMED ✓
-                        </button>
-                      ) : canClaim ? (
+
+                    <div className="pass-track-row">
+                      {/* Free Track */}
+                      <div className="pass-track-pill">
+                        <span>
+                          FREE: +{ach.rewardCoins}🪙 +{ach.rewardGems}💎
+                        </span>
                         <button
                           type="button"
-                          className="shop-action-btn claim"
+                          className="pass-mini-btn"
+                          disabled={!canClaimFree}
                           onClick={() => {
-                            onClaimAchievement(ach.id);
+                            onClaimAchievement(ach.id, 'free');
+                            showToast(`🏆 Free Track! +${ach.rewardCoins}🪙 +${ach.rewardGems}💎`);
+                          }}
+                        >
+                          {freeClaimed ? '✓' : unlocked ? 'CLAIM' : 'LOCKED'}
+                        </button>
+                      </div>
+
+                      {/* Premium Battle Pass Track */}
+                      <div className="pass-track-pill premium">
+                        <span>
+                          👑 +{ach.premiumGems}💎
+                          {ach.premiumTickets ? ` +${ach.premiumTickets}🎟️` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          className="pass-mini-btn premium"
+                          disabled={!canClaimPrem && progress.hasBattlePass}
+                          onClick={() => {
+                            if (!progress.hasBattlePass) {
+                              const bp = GEM_PACKS.find((p) => p.id === 'pack-battle-pass');
+                              if (bp) setCheckoutPack(bp);
+                              return;
+                            }
+                            onClaimAchievement(ach.id, 'premium');
                             showToast(
-                              `🏆 ${ach.title}! +${ach.rewardCoins} 🪙 & +${ach.rewardGems} 💎`
+                              `👑 Premium Loot! +${ach.premiumCoins}🪙 +${ach.premiumGems}💎`
                             );
                           }}
                         >
-                          CLAIM!
+                          {premClaimed
+                            ? '✓'
+                            : !progress.hasBattlePass
+                              ? '🔒 PASS'
+                              : unlocked
+                                ? 'CLAIM'
+                                : 'LOCKED'}
                         </button>
-                      ) : (
-                        <button type="button" className="shop-action-btn in-progress" disabled>
-                          IN PROGRESS
-                        </button>
-                      )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -1179,14 +1578,21 @@ export default function ShopModal({
             <ul className="checkout-items-list">
               <li>💎 +{checkoutPack.gems.toLocaleString()} Premium Gems</li>
               <li>🪙 +{checkoutPack.bonusCoins.toLocaleString()} Bonus Coins</li>
-              {checkoutPack.grantsVip && (
-                <li>👑 Royal VIP Pass (+25% Coins forever &amp; VIP Paywall Skins!)</li>
+              <li>👑 +{checkoutPack.vipXp} VIP Tier XP</li>
+              {checkoutPack.bonusTickets && (
+                <li>🎟️ +{checkoutPack.bonusTickets} Gacha &amp; Wheel Keys</li>
               )}
-              {checkoutPack.grantsWhale && (
-                <li>🔥 Exclusive Infernal Overlord Skin (Auto-Equipped!)</li>
+              {checkoutPack.grantsBattlePass && (
+                <li>🏆 Unlocks Premium Season Battle Pass Track!</li>
+              )}
+              {checkoutPack.grantsNoAds && (
+                <li>🚫 Instant Fake Ad Rewards Forever (0s Wait!)</li>
+              )}
+              {checkoutPack.grantsVip && (
+                <li>👑 Royal VIP Pass (+25%–100% Coins &amp; VIP Skins!)</li>
               )}
               {checkoutPack.bonusNukes && (
-                <li>☢️ +{checkoutPack.bonusNukes} Tactical Nukes for Siege Defense</li>
+                <li>☢️ +{checkoutPack.bonusNukes} Tactical Nukes</li>
               )}
             </ul>
 
@@ -1202,12 +1608,102 @@ export default function ShopModal({
               🎮 SIMULATED DEMO STORE — $0.00 REAL COST
             </div>
 
+            <button type="button" className="checkout-confirm-btn" onClick={handleConfirmPack}>
+              💳 SIMULATE PURCHASE (FREE!)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Piggy Bank Smash Confirmation */}
+      {piggyConfirmOpen && (
+        <div
+          className="checkout-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPiggyConfirmOpen(false);
+          }}
+        >
+          <div className="checkout-sheet" role="dialog" aria-label="Smash Piggy Bank">
+            <div className="checkout-store-bar">
+              <span className="checkout-store-brand">🐷 SMASH GEM PIGGY BANK</span>
+              <button
+                type="button"
+                className="checkout-cancel-x"
+                onClick={() => setPiggyConfirmOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <ul className="checkout-items-list">
+              <li>💎 Collect all {progress.piggyGems} saved Gems immediately!</li>
+              <li>👑 +120 VIP Tier XP bonus!</li>
+            </ul>
+            <div className="checkout-price-row">
+              <span>TOTAL DUE</span>
+              <span>
+                <span className="checkout-price-strike">$2.99*</span>
+                <strong className="checkout-price-free">$0.00 FREE</strong>
+              </span>
+            </div>
             <button
               type="button"
               className="checkout-confirm-btn"
-              onClick={handleConfirmPack}
+              onClick={() => {
+                audio.playExplosion();
+                audio.playJackpot();
+                onSmashPiggyBank();
+                setPiggyConfirmOpen(false);
+                showToast(`🐷 SMASHED! Collected +${progress.piggyGems} 💎!`);
+              }}
             >
-              💳 SIMULATE PURCHASE (FREE!)
+              🔨 SMASH PIGGY BANK (FREE!)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Gacha / Wheel Loot Reveal Modal */}
+      {gachaReveal && (
+        <div
+          className="checkout-backdrop"
+          onClick={() => {
+            audio.playPop(true);
+            setGachaReveal(null);
+          }}
+        >
+          <div className="crate-reveal-card" onClick={(e) => e.stopPropagation()}>
+            <div style={{ fontSize: 54, lineHeight: 1, marginBottom: 8 }}>{gachaReveal.icon}</div>
+            <div
+              style={{
+                fontFamily: 'Fredoka, sans-serif',
+                fontSize: 11,
+                color:
+                  gachaReveal.rarity === 'mythic'
+                    ? '#fde047'
+                    : gachaReveal.rarity === 'epic'
+                      ? '#f472b6'
+                      : '#7dd3fc',
+                letterSpacing: '0.08em',
+                marginBottom: 4,
+              }}
+            >
+              {gachaReveal.rarity.toUpperCase()} DROP!
+            </div>
+            <h3 style={{ margin: '0 0 6px', fontFamily: 'Fredoka, sans-serif', fontSize: 22 }}>
+              {gachaReveal.title}
+            </h3>
+            <p style={{ margin: '0 0 16px', fontSize: 12.5, color: '#cbd5e1', fontWeight: 700 }}>
+              {gachaReveal.subtitle}
+            </p>
+            <button
+              type="button"
+              className="checkout-confirm-btn"
+              onClick={() => {
+                audio.playPop(true);
+                setGachaReveal(null);
+              }}
+            >
+              AWESOME! ✨
             </button>
           </div>
         </div>

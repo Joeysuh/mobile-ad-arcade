@@ -3,4 +3,13 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  server: {
+    fs: {
+      strict: false,
+    },
+    allowedHosts: true,
+  },
+  preview: {
+    allowedHosts: true,
+  },
 });

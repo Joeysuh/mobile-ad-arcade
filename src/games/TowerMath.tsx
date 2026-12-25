@@ -535,6 +535,98 @@ const LEVELS: LevelDef[] = [
       ],
     ],
   },
+
+  // =========================================================================
+  // LEVEL 13 — "Twin Sacrifice" (Turn-1 ÷2 + Late -55 Unlock for ×3! +13 margin!)
+  // =========================================================================
+  {
+    level: 13,
+    name: 'Twin Sacrifice',
+    startPower: 14,
+    skyTop: '#1E1B4B',
+    skyBottom: '#BE123C',
+    towers: [
+      [
+        { kind: 'enemy', value: 12, tier: 'goblin' },
+        { kind: 'trap_div', value: 2 },
+        { kind: 'buff_mul', value: 2, sealed: true },
+        { kind: 'enemy', value: 240, tier: 'knight' },
+      ],
+      [
+        { kind: 'enemy', value: 24, tier: 'orc' },
+        { kind: 'buff_add', value: 17 },
+        { kind: 'trap_sub', value: 55 },
+        { kind: 'buff_mul', value: 3, sealed: true },
+      ],
+      [
+        { kind: 'enemy', value: 13, tier: 'goblin' },
+        { kind: 'enemy', value: 120, tier: 'knight' },
+        { kind: 'boss', value: 1340, tier: 'dragon' },
+      ],
+    ],
+  },
+
+  // =========================================================================
+  // LEVEL 14 — "Chain of Ruin" (Double-Stacked Seal + Early ÷2 at Power 8 -> 4! +11 margin!)
+  // =========================================================================
+  {
+    level: 14,
+    name: 'Chain of Ruin',
+    startPower: 10,
+    skyTop: '#09090B',
+    skyBottom: '#7E22CE',
+    towers: [
+      [
+        { kind: 'enemy', value: 8, tier: 'goblin' },
+        { kind: 'trap_sub', value: 10 },
+        { kind: 'buff_add', value: 25, sealed: true },
+        { kind: 'buff_mul', value: 2, sealed: true },
+      ],
+      [
+        { kind: 'enemy', value: 18, tier: 'orc' },
+        { kind: 'enemy', value: 95, tier: 'knight' },
+        { kind: 'trap_div', value: 2 },
+        { kind: 'buff_mul', value: 3, sealed: true },
+      ],
+      [
+        { kind: 'enemy', value: 44, tier: 'knight' },
+        { kind: 'enemy', value: 210, tier: 'knight' },
+        { kind: 'boss', value: 1450, tier: 'dragon' },
+      ],
+    ],
+  },
+
+  // =========================================================================
+  // LEVEL 15 — "Grandmaster's Citadel" (Triple Seals! Delay -48 until AFTER ×3! +24 margin!)
+  // =========================================================================
+  {
+    level: 15,
+    name: "Grandmaster's Citadel",
+    startPower: 15,
+    skyTop: '#020617',
+    skyBottom: '#991B1B',
+    towers: [
+      [
+        { kind: 'enemy', value: 12, tier: 'goblin' },
+        { kind: 'trap_div', value: 2 },
+        { kind: 'buff_mul', value: 3, sealed: true },
+        { kind: 'enemy', value: 520, tier: 'knight' },
+      ],
+      [
+        { kind: 'enemy', value: 22, tier: 'orc' },
+        { kind: 'buff_add', value: 19 },
+        { kind: 'trap_sub', value: 48 },
+        { kind: 'buff_mul', value: 2, sealed: true },
+      ],
+      [
+        { kind: 'enemy', value: 58, tier: 'knight' },
+        { kind: 'enemy', value: 185, tier: 'knight' },
+        { kind: 'trap_sub', value: 120 },
+        { kind: 'buff_mul', value: 2, sealed: true },
+        { kind: 'boss', value: 3780, tier: 'dragon' },
+      ],
+    ],
+  },
 ];
 
 const MAX_LEVEL = LEVELS.length;
@@ -1479,6 +1571,7 @@ export default function TowerMath({
   soundEnabled,
   difficulty = 'normal',
   loadout,
+  paused = false,
   onConsumeItem,
   onHudChange,
   onWin,
@@ -1488,6 +1581,8 @@ export default function TowerMath({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadoutRef = useRef(loadout);
   loadoutRef.current = loadout;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const callbacksRef = useRef({ onHudChange, onWin, onLose, onConsumeItem });
   callbacksRef.current = { onHudChange, onWin, onLose, onConsumeItem };
 
@@ -1505,7 +1600,8 @@ export default function TowerMath({
     const levelDef = LEVELS[clampedLevel - 1];
     const rewardMult = difficultyRewardMult(difficulty);
     const isHard = difficulty === 'hard';
-    const isInsane = difficulty === 'insane';
+    const isNightmare = difficulty === 'nightmare';
+    const isInsane = difficulty === 'insane' || isNightmare;
 
     // Build room instances
     const rooms: RoomInstance[] = [];
@@ -1574,6 +1670,9 @@ export default function TowerMath({
     let heroPower = levelDef.startPower + blessedBonus;
     let score = 0;
     let coinsEarned = 0;
+    let blitzChain = 0;
+    let lastKillAt = -10;
+    let usedUndoOrHint = false;
     let combo = 0;
     let conqueredCount = 0;
     let visualConquered = 0; // Smoothly lerps toward conqueredCount
@@ -1603,9 +1702,10 @@ export default function TowerMath({
     let lockGuardHintId: number | null = null;
     let lockGuardHintTimer = 0;
 
-    // Insane Mode Move Timer Pressure Bar (per-move countdown, resets on clear!)
-    const moveTimeLimit = clampedLevel <= 4 ? 9.0 : clampedLevel <= 8 ? 10.5 : 12.0;
-    const initialMoveTime = moveTimeLimit + 3.0; // Opening scan grace
+    // Insane / Nightmare Mode Move Timer Pressure Bar (per-move countdown, resets on clear!)
+    const baseLimit = clampedLevel <= 4 ? 9.0 : clampedLevel <= 8 ? 10.5 : 12.0;
+    const moveTimeLimit = isNightmare ? Math.max(6.2, baseLimit - 2.8) : baseLimit;
+    const initialMoveTime = moveTimeLimit + (isNightmare ? 2.0 : 3.0); // Opening scan grace
     let moveTimer = initialMoveTime;
     let maxMoveBarTime = initialMoveTime;
     let lastTimerWarnSec = 4;
@@ -1861,6 +1961,8 @@ export default function TowerMath({
       queuedRoomId = null;
       if (history.length === 0) return;
 
+      usedUndoOrHint = true;
+      blitzChain = 0;
       const snap = history.pop()!;
       heroPower = snap.heroPower;
       score = snap.score;
@@ -2010,6 +2112,21 @@ export default function TowerMath({
           fx.popup(cx, cy - 18, `+${gain}`, '#4ADE80', room.kind === 'boss' ? 1.35 : 1.15);
           fx.popup(cx + 22, cy + 8, `+${bonusCoins}🪙`, '#FDE047', 0.85);
 
+          // Speed Blitz Chain!
+          const nowSec = performance.now() / 1000;
+          if (nowSec - lastKillAt <= 3.4) {
+            blitzChain = Math.min(6, blitzChain + 1);
+          } else {
+            blitzChain = 1;
+          }
+          lastKillAt = nowSec;
+          if (blitzChain >= 2) {
+            const chainBonus = blitzChain * 80;
+            score += chainBonus;
+            audio.playChainCombo(blitzChain);
+            fx.popup(cx, cy - 42, `⚡ BLITZ ×${blitzChain}! +${chainBonus}`, '#FACC15', 1.05);
+          }
+
           audio.playGatePositive();
           if (room.kind === 'boss') {
             audio.playExplosion();
@@ -2022,8 +2139,15 @@ export default function TowerMath({
           if (remainingEnemies === 0) {
             phase = 'won';
             queuedRoomId = null;
+            if (!usedUndoOrHint) {
+              coinsEarned = Math.round(coinsEarned * 1.5);
+              score += 600;
+              audio.playJackpot();
+              fx.popup(GAME_W * 0.5, 165, '🧠 IQ 200 FLAWLESS! +50% 🪙', '#FDE047', 1.24);
+            } else {
+              audio.playWin();
+            }
             action = { type: 'victory', t: 0, fireworkTimer: 0 };
-            audio.playWin();
             fx.confetti(GAME_W * 0.5, 220, 46);
             fx.confetti(cx, cy, 30);
             pushHud(true);
@@ -2119,6 +2243,7 @@ export default function TowerMath({
     // -----------------------------------------------------------------------
 
     const onPointerDown = (e: PointerEvent) => {
+      if (pausedRef.current) return;
       audio.unlock();
       const pt = clientToLogical(canvas, e.clientX, e.clientY, GAME_W, GAME_H);
 
@@ -2234,6 +2359,7 @@ export default function TowerMath({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (pausedRef.current) return;
       if (e.key === 'z' || e.key === 'Z' || e.key === 'Backspace') {
         handleUndo();
       } else if (e.key === 'h' || e.key === 'H') {
@@ -3416,10 +3542,20 @@ export default function TowerMath({
     let rafId = 0;
     let lastTime = performance.now();
 
+    let lastBlessedBonus = blessedBonus;
     const loop = (now: number) => {
       const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
-      update(dt);
+      if (!pausedRef.current) {
+        const curBlessed = (loadoutRef.current?.upgrades['tm-start-power'] ?? 0) * 2;
+        if (!hasMovedOnce && curBlessed !== lastBlessedBonus && phase === 'playing') {
+          heroPower += curBlessed - lastBlessedBonus;
+          lastBlessedBonus = curBlessed;
+          powerPop = 1.0;
+          pushHud(true);
+        }
+        update(dt);
+      }
       render();
       rafId = requestAnimationFrame(loop);
     };

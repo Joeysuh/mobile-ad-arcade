@@ -230,6 +230,7 @@ interface EnemyInstance {
   hitFlash: number;
   healTimer: number;
   bobPhase: number;
+  enraged?: boolean;
   dead: boolean;
 }
 
@@ -475,6 +476,7 @@ export default function TowerDefense(props: GameComponentProps) {
     soundEnabled,
     difficulty,
     loadout,
+    paused = false,
     onConsumeItem,
     onHudChange,
     onWin,
@@ -484,6 +486,8 @@ export default function TowerDefense(props: GameComponentProps) {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef<GameState>(createInitialState(level, loadout));
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   const callbacksRef = useRef({
     onHudChange,
@@ -508,7 +512,11 @@ export default function TowerDefense(props: GameComponentProps) {
 
   // Reset on level / restartSignal / difficulty change (NOT when consumable count updates!)
   useEffect(() => {
-    stateRef.current = createInitialState(level, callbacksRef.current.loadout);
+    const next = createInitialState(level, callbacksRef.current.loadout);
+    if (difficulty === 'nightmare') {
+      next.gold = Math.round(next.gold * 0.88);
+    }
+    stateRef.current = next;
     const st = stateRef.current;
     callbacksRef.current.onHudChange({
       phase: 'ready',
@@ -520,6 +528,24 @@ export default function TowerDefense(props: GameComponentProps) {
       progress: 0,
     });
   }, [level, restartSignal, difficulty]);
+
+  // Live sync permanent upgrades bought in the Shop while in ready phase (or gold temple range!)
+  const startGoldLvl = loadout?.upgrades['td-start-gold'] ?? 0;
+  const maxLivesLvl = loadout?.upgrades['td-max-lives'] ?? 0;
+  const goldTempleLvl = loadout?.upgrades['td-gold-towers'] ?? 0;
+  useEffect(() => {
+    const st = stateRef.current;
+    if (st.phase === 'ready' && st.towers.length === 0) {
+      const baseGold = st.map.startGold + startGoldLvl * 60;
+      st.gold = difficulty === 'nightmare' ? Math.round(baseGold * 0.88) : baseGold;
+      const targetLives = st.map.startLives + maxLivesLvl * 5;
+      st.lives = targetLives;
+      st.maxLives = targetLives;
+    }
+    if (st.towers.length > 0) {
+      recomputeBannerBuffs(st);
+    }
+  }, [startGoldLvl, maxLivesLvl, goldTempleLvl, difficulty]);
 
   // Helper functions operating on GameState
   const getPerks = (): ResolvedTDLoadout => resolveLoadout(callbacksRef.current.loadout);
@@ -546,6 +572,19 @@ export default function TowerDefense(props: GameComponentProps) {
     }
   };
 
+  const SYNERGY_DIST = 135;
+
+  const getSynergyBetween = (
+    a: TowerKind,
+    b: TowerKind
+  ): { bonus: number; label: string; color: string } | null => {
+    const pair = [a, b].sort().join('+');
+    if (pair === 'frost+tesla') return { bonus: 0.3, label: '⚡ SUPERCONDUCT +30%', color: '#22D3EE' };
+    if (pair === 'inferno+mortar') return { bonus: 0.25, label: '🔥 NAPALM CORE +25%', color: '#FB923C' };
+    if (pair === 'archer+frost') return { bonus: 0.2, label: '❄️ CRYO SHATTER +20%', color: '#7DD3FC' };
+    return null;
+  };
+
   const recomputeBannerBuffs = (st: GameState) => {
     const { rangeMult } = getPerks();
     for (const t of st.towers) {
@@ -560,6 +599,18 @@ export default function TowerDefense(props: GameComponentProps) {
         if (other.id === banner.id || other.kind === 'banner') continue;
         if (Math.hypot(other.x - banner.x, other.y - banner.y) <= effRange) {
           other.buffMult = Math.max(other.buffMult, 1 + aura);
+        }
+      }
+    }
+    // Live Elemental Tower Synergies!
+    for (let i = 0; i < st.towers.length; i++) {
+      for (let j = i + 1; j < st.towers.length; j++) {
+        const a = st.towers[i];
+        const b = st.towers[j];
+        const syn = getSynergyBetween(a.kind, b.kind);
+        if (syn && Math.hypot(a.x - b.x, a.y - b.y) <= SYNERGY_DIST) {
+          a.buffMult = Math.min(2.2, a.buffMult + syn.bonus);
+          b.buffMult = Math.min(2.2, b.buffMult + syn.bonus);
         }
       }
     }
@@ -843,6 +894,15 @@ export default function TowerDefense(props: GameComponentProps) {
     burstTrailColors(st, pad.x, pad.y, trailSkin, 10, 165, 3.4, 130);
     st.effects.ring(pad.x, pad.y, trailSkin.primary, 10);
     st.effects.popup(pad.x, pad.y - 18, def.shortName.toUpperCase(), '#FEF08A', 0.85);
+    for (const other of st.towers) {
+      if (other.id === tower.id) continue;
+      const syn = getSynergyBetween(tower.kind, other.kind);
+      if (syn && Math.hypot(tower.x - other.x, tower.y - other.y) <= SYNERGY_DIST) {
+        audio.playCrit();
+        st.effects.popup((tower.x + other.x) / 2, (tower.y + other.y) / 2 - 22, syn.label, syn.color, 0.95);
+        break;
+      }
+    }
     return true;
   };
 
@@ -1063,6 +1123,7 @@ export default function TowerDefense(props: GameComponentProps) {
   // Keyboard shortcuts (1-6, Space, F, M, B, N, Esc)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (pausedRef.current) return;
       const st = stateRef.current;
       if (st.phase === 'won' || st.phase === 'lost') return;
 
@@ -1342,10 +1403,30 @@ export default function TowerDefense(props: GameComponentProps) {
 
         if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - rawDt);
         if (e.freezeTimer > 0) e.freezeTimer = Math.max(0, e.freezeTimer - dt);
-        if (e.burningTimer > 0) e.burningTimer = Math.max(0, e.burningTimer - dt);
+        if (e.burningTimer > 0) {
+          e.burningTimer = Math.max(0, e.burningTimer - dt);
+          damageEnemy(st, e, 16 * dt, 0.5, null, false);
+          if (e.dead) {
+            st.enemies.splice(i, 1);
+            continue;
+          }
+        }
         if (e.slowTimer > 0) {
           e.slowTimer = Math.max(0, e.slowTimer - dt);
           if (e.slowTimer <= 0) e.slowFactor = 0;
+        }
+
+        // Boss Enrage at <= 35% HP: speed surge + crimson burst!
+        const defCheck = ENEMIES[e.kind];
+        if (defCheck.isBoss && !e.enraged && e.hp > 0 && e.hp <= e.maxHp * 0.35) {
+          e.enraged = true;
+          e.speed *= 1.32;
+          e.hitFlash = 0.28;
+          audio.playBossHorn();
+          st.effects.addShake(9);
+          st.effects.ring(e.x, e.y, '#EF4444', 24);
+          st.effects.burst(e.x, e.y, '#F97316', 16, 190, 4.5, 120);
+          st.effects.popup(e.x, e.y - e.radius - 18, '💢 BOSS ENRAGED!', '#FB7185', 1.15);
         }
 
         // Check if killed by freeze chill or burn
@@ -1992,6 +2073,28 @@ export default function TowerDefense(props: GameComponentProps) {
         ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+      }
+
+      // Live Elemental Synergy Energy Tethers!
+      for (let i = 0; i < st.towers.length; i++) {
+        for (let j = i + 1; j < st.towers.length; j++) {
+          const a = st.towers[i];
+          const b = st.towers[j];
+          const syn = getSynergyBetween(a.kind, b.kind);
+          if (syn && Math.hypot(a.x - b.x, a.y - b.y) <= SYNERGY_DIST) {
+            ctx.save();
+            ctx.strokeStyle = syn.color;
+            ctx.globalAlpha = 0.55 + Math.sin(st.realTime * 7 + i) * 0.25;
+            ctx.lineWidth = 2.6;
+            ctx.setLineDash([7, 5]);
+            ctx.lineDashOffset = -st.realTime * 28;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
       }
 
       // Draw BTD6 Towers
@@ -3232,8 +3335,10 @@ export default function TowerDefense(props: GameComponentProps) {
       lastTs = now;
 
       const st = stateRef.current;
-      updateSim(st, rawDt);
-      pushHudIfNeeded(st, now);
+      if (!pausedRef.current) {
+        updateSim(st, rawDt);
+        pushHudIfNeeded(st, now);
+      }
 
       const canvas = canvasRef.current;
       if (canvas) {
@@ -3275,6 +3380,7 @@ export default function TowerDefense(props: GameComponentProps) {
   // ==========================================================================
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pausedRef.current) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     audio.unlock();

@@ -25,7 +25,7 @@ const HORIZON_Y = 95;
 const PLAYER_Y = 615;
 const TOP_HALF_W = 110; // width = 220 at y = 95
 const BOT_HALF_W = 195; // width = 390 at y = 740
-const MAX_LEVEL = 5;
+const MAX_LEVEL = 6;
 const FEVER_CELL_BTN = { x: 288, y: 689, w: 92, h: 36 };
 
 function pickTrailColor(trail: TrailSkinPalette, idx: number): string {
@@ -244,10 +244,12 @@ interface GameState {
   fireCooldown: number;
   recoil: number;
 
-  // Fever Overdrive
+  // Fever Overdrive & Tactical Dash
   feverCharge: number; // 0..100
   feverTimer: number; // >0 means active OVERDRIVE (4.5s)
   feverPulse: number;
+  dashTimer: number; // >0 means active i-frame Tactical Dash
+  dashCd: number;
 
   // Entities
   bullets: Bullet[];
@@ -486,40 +488,80 @@ function buildLevelConfig(rawLevel: number, difficulty?: Difficulty): LevelConfi
     };
   }
 
-  // Level 5+ (Ultimate Bridge Blitz & endless scaling if level > 5)
+  if (level === 5) {
+    const events: ScheduledEvent[] = [
+      { time: 0.85, fired: false, type: 'gates', leftGate: { op: 'add', value: -10 }, rightGate: { op: 'add', value: 6 } },
+      { time: 2.6, fired: false, type: 'horde', hordeSide: 'spread', runners: 15, shields: 2, brutes: 1 },
+      { time: 4.5, fired: false, type: 'barrel', barrelSide: 'left', barrelReward: 'shotgun', barrelHp: 36 },
+      { time: 6.0, fired: false, type: 'hazard', hazardKind: 'barricade', hazardLane: 0.48, hazardHalfW: 0.39 },
+      { time: 7.4, fired: false, type: 'gates', leftGate: { op: 'div', value: 2 }, rightGate: { op: 'add', value: -13 } },
+      { time: 9.6, fired: false, type: 'horde', hordeSide: 'right', runners: 18, shields: 3, brutes: 2 },
+      { time: 11.4, fired: false, type: 'hazard', hazardKind: 'sawblade', hazardLane: 0, hazardMoveAmp: 0.65, hazardMoveFreq: 3.0, hazardHalfW: 0.23 },
+      { time: 12.8, fired: false, type: 'barrel', barrelSide: 'right', barrelReward: 'laser', barrelHp: 58 },
+      { time: 15.0, fired: false, type: 'gates', leftGate: { op: 'mul', value: 2 }, rightGate: { op: 'add', value: -11 } },
+      { time: 17.0, fired: false, type: 'hazard', hazardKind: 'barricade', hazardLane: -0.48, hazardHalfW: 0.39 },
+      { time: 18.4, fired: false, type: 'horde', hordeSide: 'spread', runners: 20, shields: 4, brutes: 3 },
+      { time: 20.8, fired: false, type: 'barrel', barrelSide: 'left', barrelReward: 'rocket', barrelHp: 78 },
+      { time: 22.4, fired: false, type: 'hazard', hazardKind: 'sawblade', hazardLane: 0, hazardMoveAmp: 0.66, hazardMoveFreq: 3.3, hazardHalfW: 0.24 },
+      { time: 23.8, fired: false, type: 'gates', leftGate: { op: 'add', value: -17 }, rightGate: { op: 'add', value: -13 } },
+      { time: 26.2, fired: false, type: 'horde', hordeSide: 'left', runners: 20, shields: 4 + extraTough, brutes: 4 },
+      { time: 28.4, fired: false, type: 'hazard', hazardKind: 'barricade', hazardLane: 0.0, hazardHalfW: 0.34 },
+      { time: 29.8, fired: false, type: 'barrel', barrelSide: 'right', barrelReward: 'minigun', barrelHp: 86 },
+      { time: 31.6, fired: false, type: 'barrel', barrelSide: 'left', barrelReward: 'soldiers', barrelHp: 74, soldierBonus: 16 },
+      { time: 33.4, fired: false, type: 'gates', leftGate: { op: 'mul', value: 2 }, rightGate: { op: 'add', value: 16 } },
+    ];
+    return {
+      level,
+      duration: Math.round(37 / paceDiv),
+      startSquad: 5,
+      gateSpeed: Math.min(182, 162 * speedScale),
+      enemySpeedMult: 1.3 * speedScale,
+      enemyHpMult: 2.05 * diffMult,
+      gateHitsPerTick: 3.25 * (1 + (diffMult - 1) * 0.24),
+      bossHp: Math.round(2150 * diffMult),
+      bossSpeed: Math.min(33, 28 * speedScale),
+      bossAttackInterval: Math.max(1.1, 1.95 / diffMult),
+      bossName: 'OMEGA BRIDGE TITAN',
+      diffMult,
+      rewardMult,
+      events: scaleEvents(events),
+    };
+  }
+
+  // Level 6+ — HYPERION OVERDRIVE (Twin red gates, double sawblades, brutal shield waves!)
   const events: ScheduledEvent[] = [
-    { time: 0.85, fired: false, type: 'gates', leftGate: { op: 'add', value: -10 }, rightGate: { op: 'add', value: 6 } },
-    { time: 2.6, fired: false, type: 'horde', hordeSide: 'spread', runners: 15, shields: 2, brutes: 1 },
-    { time: 4.5, fired: false, type: 'barrel', barrelSide: 'left', barrelReward: 'shotgun', barrelHp: Math.round(36 * extraScale) },
-    { time: 6.0, fired: false, type: 'hazard', hazardKind: 'barricade', hazardLane: 0.48, hazardHalfW: 0.39 },
-    { time: 7.4, fired: false, type: 'gates', leftGate: { op: 'div', value: 2 }, rightGate: { op: 'add', value: -13 } },
-    { time: 9.6, fired: false, type: 'horde', hordeSide: 'right', runners: 18, shields: 3, brutes: 2 },
-    { time: 11.4, fired: false, type: 'hazard', hazardKind: 'sawblade', hazardLane: 0, hazardMoveAmp: 0.65, hazardMoveFreq: 3.0, hazardHalfW: 0.23 },
-    { time: 12.8, fired: false, type: 'barrel', barrelSide: 'right', barrelReward: 'laser', barrelHp: Math.round(58 * extraScale) },
-    { time: 15.0, fired: false, type: 'gates', leftGate: { op: 'mul', value: 2 }, rightGate: { op: 'add', value: -11 } },
-    { time: 17.0, fired: false, type: 'hazard', hazardKind: 'barricade', hazardLane: -0.48, hazardHalfW: 0.39 },
-    { time: 18.4, fired: false, type: 'horde', hordeSide: 'spread', runners: 20, shields: 4, brutes: 3 },
-    { time: 20.8, fired: false, type: 'barrel', barrelSide: 'left', barrelReward: 'rocket', barrelHp: Math.round(78 * extraScale) },
-    { time: 22.4, fired: false, type: 'hazard', hazardKind: 'sawblade', hazardLane: 0, hazardMoveAmp: 0.66, hazardMoveFreq: 3.3, hazardHalfW: 0.24 },
-    { time: 23.8, fired: false, type: 'gates', leftGate: { op: 'add', value: -17 }, rightGate: { op: 'add', value: -13 } },
-    { time: 26.2, fired: false, type: 'horde', hordeSide: 'left', runners: 20, shields: 4 + extraTough, brutes: 4 },
-    { time: 28.4, fired: false, type: 'hazard', hazardKind: 'barricade', hazardLane: 0.0, hazardHalfW: 0.34 },
-    { time: 29.8, fired: false, type: 'barrel', barrelSide: 'right', barrelReward: 'minigun', barrelHp: Math.round(86 * extraScale) },
-    { time: 31.6, fired: false, type: 'barrel', barrelSide: 'left', barrelReward: 'soldiers', barrelHp: Math.round(74 * extraScale), soldierBonus: 16 },
-    { time: 33.4, fired: false, type: 'gates', leftGate: { op: 'mul', value: 2 }, rightGate: { op: 'add', value: 16 } },
+    { time: 0.8, fired: false, type: 'gates', leftGate: { op: 'add', value: -12 }, rightGate: { op: 'add', value: -8 } },
+    { time: 2.5, fired: false, type: 'horde', hordeSide: 'spread', runners: 18, shields: 3, brutes: 2 },
+    { time: 4.3, fired: false, type: 'barrel', barrelSide: 'left', barrelReward: 'laser', barrelHp: Math.round(44 * extraScale) },
+    { time: 5.7, fired: false, type: 'hazard', hazardKind: 'sawblade', hazardLane: 0, hazardMoveAmp: 0.68, hazardMoveFreq: 3.2, hazardHalfW: 0.23 },
+    { time: 7.2, fired: false, type: 'gates', leftGate: { op: 'div', value: 2 }, rightGate: { op: 'add', value: -15 } },
+    { time: 9.2, fired: false, type: 'hazard', hazardKind: 'barricade', hazardLane: 0.48, hazardHalfW: 0.39 },
+    { time: 10.6, fired: false, type: 'horde', hordeSide: 'right', runners: 22, shields: 4, brutes: 3 },
+    { time: 12.6, fired: false, type: 'barrel', barrelSide: 'right', barrelReward: 'rocket', barrelHp: Math.round(68 * extraScale) },
+    { time: 14.4, fired: false, type: 'gates', leftGate: { op: 'mul', value: 2 }, rightGate: { op: 'div', value: 2 } },
+    { time: 16.4, fired: false, type: 'hazard', hazardKind: 'barricade', hazardLane: -0.48, hazardHalfW: 0.39 },
+    { time: 17.8, fired: false, type: 'hazard', hazardKind: 'sawblade', hazardLane: 0.1, hazardMoveAmp: 0.66, hazardMoveFreq: 3.5, hazardHalfW: 0.24 },
+    { time: 19.2, fired: false, type: 'horde', hordeSide: 'spread', runners: 24, shields: 5, brutes: 4 },
+    { time: 21.8, fired: false, type: 'barrel', barrelSide: 'left', barrelReward: 'minigun', barrelHp: Math.round(86 * extraScale) },
+    { time: 23.6, fired: false, type: 'gates', leftGate: { op: 'add', value: -20 }, rightGate: { op: 'add', value: -16 } },
+    { time: 26.0, fired: false, type: 'horde', hordeSide: 'left', runners: 24, shields: 5 + extraTough, brutes: 4 },
+    { time: 28.4, fired: false, type: 'hazard', hazardKind: 'sawblade', hazardLane: -0.1, hazardMoveAmp: 0.68, hazardMoveFreq: 3.7, hazardHalfW: 0.24 },
+    { time: 30.0, fired: false, type: 'barrel', barrelSide: 'right', barrelReward: 'soldiers', barrelHp: Math.round(88 * extraScale), soldierBonus: 20 },
+    { time: 32.0, fired: false, type: 'gates', leftGate: { op: 'mul', value: 2 }, rightGate: { op: 'mul', value: 2 } },
+    { time: 34.2, fired: false, type: 'horde', hordeSide: 'spread', runners: 26, shields: 5, brutes: 4 },
   ];
   return {
     level,
-    duration: Math.round(37 / paceDiv),
-    startSquad: 5 + Math.min(3, extraTier),
-    gateSpeed: Math.min(182, (162 + extraTier * 4) * speedScale),
-    enemySpeedMult: (1.3 + extraTier * 0.05) * speedScale,
-    enemyHpMult: 2.05 * extraScale * diffMult,
-    gateHitsPerTick: (3.25 + extraTier * 0.25) * (1 + (diffMult - 1) * 0.24),
-    bossHp: Math.round(2150 * extraScale * diffMult),
-    bossSpeed: Math.min(33, (28 + extraTier * 1) * speedScale),
-    bossAttackInterval: Math.max(1.1, 1.95 / diffMult),
-    bossName: extraTier > 0 ? `OMEGA TITAN MK.${extraTier + 1}` : 'OMEGA BRIDGE TITAN',
+    duration: Math.round(39 / paceDiv),
+    startSquad: 6 + Math.min(3, extraTier),
+    gateSpeed: Math.min(194, (170 + extraTier * 4) * speedScale),
+    enemySpeedMult: (1.36 + extraTier * 0.05) * speedScale,
+    enemyHpMult: 2.38 * extraScale * diffMult,
+    gateHitsPerTick: (3.5 + extraTier * 0.25) * (1 + (diffMult - 1) * 0.24),
+    bossHp: Math.round(2950 * extraScale * diffMult),
+    bossSpeed: Math.min(35, (30 + extraTier * 1) * speedScale),
+    bossAttackInterval: Math.max(0.95, 1.72 / diffMult),
+    bossName: extraTier > 0 ? `HYPERION MK.${extraTier + 2}` : 'HYPERION DESTROYER',
     diffMult,
     rewardMult,
     events: scaleEvents(events),
@@ -559,6 +601,8 @@ function createInitialState(
     feverCharge: 0,
     feverTimer: 0,
     feverPulse: 0,
+    dashTimer: 0,
+    dashCd: 0,
 
     bullets: [],
     gates: [],
@@ -608,6 +652,7 @@ export default function BridgeBlitz({
   soundEnabled,
   difficulty,
   loadout,
+  paused = false,
   onConsumeItem,
   onHudChange,
   onWin,
@@ -625,6 +670,9 @@ export default function BridgeBlitz({
 
   const loadoutRef = useRef(loadout);
   loadoutRef.current = loadout;
+
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   const activateFeverCell = () => {
     const s = stateRef.current;
@@ -712,6 +760,7 @@ export default function BridgeBlitz({
   // Keyboard controls (Left/Right / A/D / E for Overdrive Cell)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (pausedRef.current) return;
       const s = stateRef.current;
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         audio.unlock();
@@ -724,9 +773,23 @@ export default function BridgeBlitz({
       } else if (e.key === 'e' || e.key === 'E') {
         audio.unlock();
         activateFeverCellRef.current();
-      } else if (e.key === ' ' && s.phase === 'ready') {
+      } else if (e.key === ' ' || e.key === 'Shift') {
+        e.preventDefault();
         audio.unlock();
-        s.phase = 'playing';
+        if (s.phase === 'ready') {
+          s.phase = 'playing';
+        } else if (s.phase === 'playing' && s.dashCd <= 0) {
+          s.dashTimer = 0.28;
+          s.dashCd = 2.0;
+          const dir = s.keys.left ? -1 : s.keys.right ? 1 : s.playerLaneX >= 0 ? -1 : 1;
+          s.targetLaneX = clamp(s.playerLaneX + dir * 0.62, -0.84, 0.84);
+          s.playerLaneX = s.targetLaneX;
+          audio.playDash();
+          const px = projectX(s.playerLaneX, PLAYER_Y);
+          fxRef.current.ring(px, PLAYER_Y - 6, '#38BDF8', 22);
+          fxRef.current.burst(px, PLAYER_Y - 6, '#38BDF8', 12, 200, 3.5, 180);
+          fxRef.current.popup(clamp(px, 64, GAME_W - 64), PLAYER_Y - 46, '⚡ TACTICAL DASH!', '#38BDF8', 0.96);
+        }
       }
     };
 
@@ -1555,6 +1618,16 @@ export default function BridgeBlitz({
           if (Math.abs(hx - px) <= squadWidth * 0.72 + halfPxW) {
             h.hitCooldown = 0.34;
             h.sparkFlash = 0.14;
+            if (s.dashTimer > 0) {
+              // CLUTCH PHASE-GRAZE!
+              s.score += 180;
+              addFever(s, fx, 28);
+              audio.playCrit();
+              fx.ring(px, PLAYER_Y - 6, '#FDE047', 24);
+              fx.burst(px, PLAYER_Y - 6, '#38BDF8', 14, 220, 3.5, 180);
+              fx.popup(clamp(px, 64, GAME_W - 64), PLAYER_Y - 44, '⚡ CLUTCH GRAZE! +28% 🔥', '#FDE047', 1.12);
+              continue;
+            }
             const loss =
               h.kind === 'sawblade'
                 ? clamp(Math.ceil(s.squadCount * 0.18), 2, 10)
@@ -3234,7 +3307,9 @@ export default function BridgeBlitz({
       lastTime = now;
       const nowSec = now / 1000;
 
-      step(dt, nowSec);
+      if (!pausedRef.current) {
+        step(dt, nowSec);
+      }
       render(nowSec);
 
       rafId = requestAnimationFrame(loop);
@@ -3255,6 +3330,7 @@ export default function BridgeBlitz({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pausedRef.current) return;
     audio.unlock();
     const canvas = canvasRef.current;
     const s = stateRef.current;

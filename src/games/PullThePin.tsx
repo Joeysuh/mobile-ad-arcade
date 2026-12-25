@@ -22,7 +22,7 @@ import {
   setupHiDpiCanvas,
 } from '../engine/draw';
 
-const MAX_LEVEL = 10;
+const MAX_LEVEL = 12;
 const BALL_RADIUS = 8;
 const GRAVITY = 620;
 const MAX_SPEED = 520;
@@ -702,6 +702,120 @@ const LEVELS: LevelDef[] = [
     ],
     pits: [{ x: 114, y: 598 }],
   },
+
+  // LEVEL 11 — "Twin Crucible" (6 pins — Dual Lava Pockets + Goblin + Pit Drain!)
+  {
+    name: 'Twin Crucible',
+    hint: 'Roast the goblin, cool the left lava, drain the lower magma, then grab the hoard!',
+    walls: [
+      { x1: 42, y1: 138, x2: 42, y2: 646, thickness: 14 },
+      { x1: 378, y1: 138, x2: 378, y2: 646, thickness: 14 },
+      { x1: 42, y1: 138, x2: 378, y2: 138, thickness: 14 },
+      { x1: 42, y1: 646, x2: 378, y2: 646, thickness: 16 },
+      // Top-Left Gold Vault
+      { x1: 42, y1: 196, x2: 96, y2: 228, thickness: 14 },
+      { x1: 170, y1: 138, x2: 170, y2: 228, thickness: 14 },
+      // Top-Right Water Reservoir
+      { x1: 242, y1: 138, x2: 242, y2: 228, thickness: 14 },
+      { x1: 378, y1: 196, x2: 320, y2: 228, thickness: 14 },
+      // Water chute -> cools Middle-Left Lava
+      { x1: 378, y1: 256, x2: 194, y2: 300, thickness: 14 },
+      // Middle-Left Lava Pocket
+      { x1: 42, y1: 328, x2: 112, y2: 378, thickness: 14 },
+      { x1: 194, y1: 300, x2: 194, y2: 378, thickness: 14 },
+      // Ramp below Left Lava -> directs cooled stone & gold to Hero right side
+      { x1: 42, y1: 406, x2: 204, y2: 446, thickness: 14 },
+      // Middle-Right Goblin Roaster Lava
+      { x1: 214, y1: 296, x2: 214, y2: 394, thickness: 14 },
+      { x1: 378, y1: 358, x2: 306, y2: 394, thickness: 14 },
+      // Lower Goblin Chamber
+      { x1: 112, y1: 454, x2: 112, y2: 530, thickness: 14 },
+      { x1: 348, y1: 424, x2: 348, y2: 478, thickness: 14 },
+      // Pit divider
+      { x1: 186, y1: 556, x2: 186, y2: 646, thickness: 14 },
+      { x1: 186, y1: 556, x2: 230, y2: 602, thickness: 12 },
+      { x1: 378, y1: 598, x2: 328, y2: 646, thickness: 12 },
+    ],
+    pins: [
+      { id: 'p1', x1: 212, y1: 394, x2: 364, y2: 394, thickness: 12 },
+      { id: 'p2', x1: 170, y1: 530, x2: 54, y2: 530, thickness: 12 },
+      { id: 'p3', x1: 240, y1: 228, x2: 364, y2: 228, thickness: 12 },
+      { id: 'p4', x1: 196, y1: 378, x2: 54, y2: 378, thickness: 12 },
+      { id: 'p5', x1: 168, y1: 530, x2: 364, y2: 474, thickness: 12 },
+      { id: 'p6', x1: 172, y1: 228, x2: 54, y2: 228, thickness: 12 },
+    ],
+    spawns: [
+      { type: 'gold', x: 56, y: 148, w: 98, h: 64, count: 22 },
+      { type: 'water', x: 256, y: 148, w: 106, h: 62, count: 14 },
+      { type: 'lava', x: 74, y: 312, w: 102, h: 52, count: 12 },
+      { type: 'lava', x: 230, y: 314, w: 126, h: 62, count: 12 },
+    ],
+    hero: { x: 292, y: 616 },
+    goblins: [
+      { x: 248, y: 468, chaseHero: true },
+      { x: 304, y: 462, chaseHero: true },
+    ],
+    torches: [
+      { x: 76, y: 484 },
+      { x: 336, y: 556 },
+    ],
+    pits: [{ x: 114, y: 598 }],
+  },
+
+  // LEVEL 12 — "Goblin King's Vault" (6 pins — Twin Gold Vaults, Twin Goblins, 24 Gold Hoard!)
+  {
+    name: "Goblin King's Vault",
+    hint: 'Roast BOTH goblins with lava, quench it with water, then drop BOTH golden vaults!',
+    walls: [
+      { x1: 42, y1: 138, x2: 42, y2: 646, thickness: 14 },
+      { x1: 378, y1: 138, x2: 378, y2: 646, thickness: 14 },
+      { x1: 42, y1: 138, x2: 378, y2: 138, thickness: 14 },
+      { x1: 42, y1: 646, x2: 378, y2: 646, thickness: 16 },
+      // Top-Left Gold Vault
+      { x1: 42, y1: 214, x2: 78, y2: 248, thickness: 14 },
+      { x1: 142, y1: 138, x2: 142, y2: 314, thickness: 14 },
+      // Top-Right Gold Vault
+      { x1: 378, y1: 214, x2: 342, y2: 248, thickness: 14 },
+      { x1: 278, y1: 138, x2: 278, y2: 314, thickness: 14 },
+      // Center Splitter Spine
+      { x1: 210, y1: 274, x2: 210, y2: 478, thickness: 14 },
+      // Lower Goblin Ramps
+      { x1: 42, y1: 420, x2: 144, y2: 478, thickness: 14 },
+      { x1: 378, y1: 420, x2: 276, y2: 478, thickness: 14 },
+      // Hero bottom bumpers
+      { x1: 42, y1: 604, x2: 118, y2: 646, thickness: 12 },
+      { x1: 378, y1: 604, x2: 302, y2: 646, thickness: 12 },
+    ],
+    pins: [
+      // Pin 1: Left Lava Valve
+      { id: 'p1', x1: 208, y1: 314, x2: 110, y2: 314, thickness: 12 },
+      // Pin 2: Right Lava Valve
+      { id: 'p2', x1: 212, y1: 314, x2: 310, y2: 314, thickness: 12 },
+      // Pin 3: Top-Center Water Cooler
+      { id: 'p3', x1: 142, y1: 224, x2: 348, y2: 224, thickness: 12 },
+      // Pin 4: Double Goblin Gate above Hero
+      { id: 'p4', x1: 138, y1: 478, x2: 344, y2: 478, thickness: 12 },
+      // Pin 5: Top-Left Gold Vault
+      { id: 'p5', x1: 144, y1: 248, x2: 52, y2: 248, thickness: 12 },
+      // Pin 6: Top-Right Gold Vault
+      { id: 'p6', x1: 276, y1: 248, x2: 368, y2: 248, thickness: 12 },
+    ],
+    spawns: [
+      { type: 'gold', x: 56, y: 150, w: 72, h: 80, count: 12 },
+      { type: 'gold', x: 292, y: 150, w: 72, h: 80, count: 12 },
+      { type: 'water', x: 156, y: 146, w: 108, h: 66, count: 24 },
+      { type: 'lava', x: 156, y: 238, w: 108, h: 64, count: 18 },
+    ],
+    hero: { x: 210, y: 616 },
+    goblins: [
+      { x: 148, y: 446, chaseHero: true },
+      { x: 272, y: 446, chaseHero: true },
+    ],
+    torches: [
+      { x: 96, y: 528 },
+      { x: 324, y: 528 },
+    ],
+  },
 ];
 
 // ============================================================================
@@ -806,12 +920,14 @@ function getBallMass(type: BallType): number {
 }
 
 function getGoldThreshold(difficulty: Difficulty): number {
+  if (difficulty === 'nightmare') return 0.96;
   if (difficulty === 'insane') return 0.92;
   if (difficulty === 'hard') return 0.88;
   return 0.8;
 }
 
 function getGoblinChaseSpeed(difficulty: Difficulty): number {
+  if (difficulty === 'nightmare') return 142;
   if (difficulty === 'insane') return 118;
   if (difficulty === 'hard') return 94;
   return 74;
@@ -940,6 +1056,7 @@ export default function PullThePin({
   soundEnabled,
   difficulty = 'normal',
   loadout,
+  paused = false,
   onConsumeItem,
   onHudChange,
   onWin,
@@ -953,6 +1070,8 @@ export default function PullThePin({
   difficultyRef.current = difficulty;
   const loadoutRef = useRef(loadout);
   loadoutRef.current = loadout;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   const callbacksRef = useRef({ onHudChange, onWin, onLose, onConsumeItem });
   callbacksRef.current = { onHudChange, onWin, onLose, onConsumeItem };
@@ -983,14 +1102,11 @@ export default function PullThePin({
     resetRun(level, difficulty);
   }, [level, difficulty, restartSignal]);
 
-  // Keyboard support: R to reset pins, 1-5 to quick-pull pins
+  // Keyboard support: 1-6 to quick-pull pins (App.tsx handles global R restart!)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'r' || e.key === 'R') {
-        audio.unlock();
-        audio.playPop(false);
-        resetRun(stateRef.current.levelIndex + 1);
-      } else if (e.key >= '1' && e.key <= '6') {
+      if (pausedRef.current) return;
+      if (e.key >= '1' && e.key <= '6') {
         const idx = Number(e.key) - 1;
         const s = stateRef.current;
         if (s.phase === 'playing' && s.pins[idx] && s.pins[idx].state === 'closed') {
@@ -1053,6 +1169,7 @@ export default function PullThePin({
   }
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pausedRef.current) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     audio.unlock();
@@ -1110,12 +1227,20 @@ export default function PullThePin({
       if (s.phase !== 'playing' || s.endCallbackFired) return;
       s.phase = 'won';
       s.hero.happyTimer = 3;
+      const parSec = 10 + s.pins.length * 2.4;
+      const underPar = s.time <= parSec;
+      const zeroLossGold = s.collectedGold >= s.totalGold;
+      const isAlchemistSRank = underPar && zeroLossGold;
       const pinBonus = Math.max(0, (s.pins.length - s.pinsPulled) * 30);
-      const finalScore = s.score + 200 + pinBonus;
+      const speedBonus = underPar ? Math.round((parSec - s.time) * 28) : 0;
+      const finalScore = s.score + 200 + pinBonus + speedBonus + (isAlchemistSRank ? 400 : 0);
       s.score = finalScore;
-      const baseCoins = Math.max(15, s.collectedGold * 3 + 10);
-      const coinsEarned = Math.round(baseCoins * difficultyRewardMult(s.difficulty));
-      audio.playWin();
+      const baseCoins = Math.max(15, s.collectedGold * 3 + 10 + (underPar ? 18 : 0));
+      const coinsEarned = Math.round(
+        baseCoins * difficultyRewardMult(s.difficulty) * (isAlchemistSRank ? 1.75 : 1)
+      );
+      if (isAlchemistSRank) audio.playJackpot();
+      else audio.playWin();
       const trailSkin = loadoutRef.current?.trailSkin ?? getTrailSkin();
       effectsRef.current.confetti(s.hero.x, s.hero.y - 30, 32);
       effectsRef.current.confetti(GAME_W * 0.5, 220, 20);
@@ -1127,7 +1252,17 @@ export default function PullThePin({
       }
       effectsRef.current.ring(s.hero.x, s.hero.y - 26, trailSkin.primary, 20);
       effectsRef.current.ring(GAME_W * 0.5, 210, trailSkin.primary, 24);
-      effectsRef.current.popup(s.hero.x, s.hero.y - 46, 'TREASURE SAVED!', '#FDE047', 1.25);
+      effectsRef.current.popup(
+        s.hero.x,
+        s.hero.y - 46,
+        isAlchemistSRank
+          ? `🏆 ALCHEMIST S-RANK (${s.time.toFixed(1)}s)! +75% 🪙`
+          : underPar
+            ? `⚡ SPEED CLEAR (${s.time.toFixed(1)}s)!`
+            : 'TREASURE SAVED!',
+        '#FDE047',
+        1.22
+      );
       s.pendingEnd = { type: 'win', coins: coinsEarned, score: finalScore };
       s.endDelayTimer = 0.65;
     };
@@ -1625,8 +1760,10 @@ export default function PullThePin({
       lastTime = now;
 
       const s = stateRef.current;
-      stepPhysics(s, dt);
-      effectsRef.current.update(dt);
+      if (!pausedRef.current) {
+        stepPhysics(s, dt);
+        effectsRef.current.update(dt);
+      }
 
       const canvas = canvasRef.current;
       if (canvas) {

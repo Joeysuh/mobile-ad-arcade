@@ -1180,4 +1180,202 @@ export const TD_MAPS: TDMapDef[] = [
       },
     ],
   },
+
+  // =========================================================================
+  // MAP 6 — ABYSSAL VOID GATE (15 Waves, Twin Cross-Paths & Double Bosses!)
+  // =========================================================================
+  {
+    level: 6,
+    name: 'Abyssal Void Gate',
+    theme: 'citadel',
+    startGold: 245,
+    startLives: 10,
+    paths: [
+      [
+        { x: 24, y: 98 },
+        { x: 356, y: 98 },
+        { x: 356, y: 266 },
+        { x: 64, y: 266 },
+        { x: 64, y: 446 },
+        { x: 356, y: 446 },
+        { x: 356, y: 534 },
+        { x: 210, y: 534 },
+      ],
+      [
+        { x: 396, y: 182 },
+        { x: 64, y: 182 },
+        { x: 64, y: 356 },
+        { x: 356, y: 356 },
+        { x: 356, y: 534 },
+        { x: 210, y: 534 },
+      ],
+    ],
+    pads: [
+      { x: 118, y: 140 },
+      { x: 210, y: 140 },
+      { x: 302, y: 140 },
+      { x: 118, y: 224 },
+      { x: 210, y: 224 },
+      { x: 302, y: 224 },
+      { x: 118, y: 311 },
+      { x: 210, y: 311 },
+      { x: 302, y: 311 },
+      { x: 118, y: 401 },
+      { x: 210, y: 401 },
+      { x: 302, y: 401 },
+      { x: 118, y: 492 },
+      { x: 288, y: 492 },
+    ],
+    waves: [
+      {
+        title: 'Void Vanguard',
+        clearBonus: 36,
+        groups: [
+          { enemy: 'goblin', count: 10, interval: 0.55, pathIndex: 0 },
+          { enemy: 'rat', count: 18, interval: 0.24, delay: 0.8, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Iron Breachers',
+        clearBonus: 44,
+        groups: [
+          { enemy: 'knight', count: 5, interval: 1.1, pathIndex: 0 },
+          { enemy: 'grunt', count: 10, interval: 0.65, delay: 0.5, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Warg Blitz',
+        clearBonus: 52,
+        groups: [
+          { enemy: 'rider', count: 9, interval: 0.55, pathIndex: 0 },
+          { enemy: 'rider', count: 9, interval: 0.55, delay: 0.4, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Coven of Ruin',
+        clearBonus: 62,
+        groups: [
+          { enemy: 'knight', count: 8, interval: 0.9, pathIndex: 0 },
+          { enemy: 'shaman', count: 4, interval: 1.25, delay: 0.9, pathIndex: 0 },
+          { enemy: 'golem', count: 3, interval: 1.9, delay: 1.2, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Plague Tempest',
+        clearBonus: 72,
+        groups: [
+          { enemy: 'rat', count: 40, interval: 0.14, pathIndex: 0 },
+          { enemy: 'rat', count: 40, interval: 0.14, delay: 0.6, pathIndex: 1 },
+          { enemy: 'rider', count: 10, interval: 0.48, delay: 3.0, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Ogre Warlords',
+        bossWarning: true,
+        clearBonus: 110,
+        groups: [
+          { enemy: 'boss_ogre', count: 1, interval: 1.0, delay: 1.2, pathIndex: 0 },
+          { enemy: 'shaman', count: 4, interval: 1.1, delay: 1.8, pathIndex: 0 },
+          { enemy: 'knight', count: 9, interval: 0.78, pathIndex: 1 },
+          { enemy: 'boss_ogre', count: 1, interval: 1.0, delay: 2.5, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Monolith March',
+        clearBonus: 115,
+        groups: [
+          { enemy: 'golem', count: 6, interval: 1.55, pathIndex: 0 },
+          { enemy: 'shaman', count: 5, interval: 1.1, delay: 1.2, pathIndex: 0 },
+          { enemy: 'golem', count: 6, interval: 1.55, delay: 0.7, pathIndex: 1 },
+          { enemy: 'rider', count: 14, interval: 0.42, delay: 3.2, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Crimson Cavalry',
+        clearBonus: 125,
+        groups: [
+          { enemy: 'rider', count: 18, interval: 0.36, pathIndex: 0 },
+          { enemy: 'knight', count: 12, interval: 0.68, delay: 1.5, pathIndex: 0 },
+          { enemy: 'rider', count: 18, interval: 0.36, delay: 0.8, pathIndex: 1 },
+          { enemy: 'shaman', count: 6, interval: 1.05, delay: 2.2, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Twin Frost Drakes',
+        bossWarning: true,
+        clearBonus: 155,
+        groups: [
+          { enemy: 'boss_drake', count: 1, interval: 1.0, delay: 1.2, pathIndex: 0 },
+          { enemy: 'shaman', count: 5, interval: 1.0, delay: 1.8, pathIndex: 0 },
+          { enemy: 'boss_drake', count: 1, interval: 1.0, delay: 2.2, pathIndex: 1 },
+          { enemy: 'golem', count: 4, interval: 1.6, delay: 3.2, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Abyssal Horde',
+        clearBonus: 160,
+        groups: [
+          { enemy: 'knight', count: 14, interval: 0.62, pathIndex: 0 },
+          { enemy: 'golem', count: 6, interval: 1.45, delay: 2.0, pathIndex: 0 },
+          { enemy: 'rat', count: 45, interval: 0.12, pathIndex: 1 },
+          { enemy: 'shaman', count: 7, interval: 1.0, delay: 2.2, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Steel Avalanche',
+        clearBonus: 170,
+        groups: [
+          { enemy: 'golem', count: 8, interval: 1.4, pathIndex: 0 },
+          { enemy: 'shaman', count: 6, interval: 1.0, delay: 1.2, pathIndex: 0 },
+          { enemy: 'knight', count: 15, interval: 0.58, pathIndex: 1 },
+          { enemy: 'rider', count: 18, interval: 0.36, delay: 3.4, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Obsidian Vanguard',
+        bossWarning: true,
+        clearBonus: 195,
+        groups: [
+          { enemy: 'boss_titan', count: 1, interval: 1.0, delay: 1.5, pathIndex: 0 },
+          { enemy: 'shaman', count: 6, interval: 1.0, delay: 2.0, pathIndex: 0 },
+          { enemy: 'boss_drake', count: 1, interval: 1.0, delay: 2.8, pathIndex: 1 },
+          { enemy: 'rider', count: 16, interval: 0.4, delay: 4.5, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Void Swarm',
+        clearBonus: 205,
+        groups: [
+          { enemy: 'rider', count: 22, interval: 0.3, pathIndex: 0 },
+          { enemy: 'golem', count: 7, interval: 1.35, delay: 2.2, pathIndex: 0 },
+          { enemy: 'knight', count: 16, interval: 0.55, pathIndex: 1 },
+          { enemy: 'shaman', count: 7, interval: 0.95, delay: 1.5, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'Triple Warlords',
+        bossWarning: true,
+        clearBonus: 230,
+        groups: [
+          { enemy: 'boss_ogre', count: 2, interval: 3.0, delay: 1.0, pathIndex: 0 },
+          { enemy: 'boss_drake', count: 1, interval: 1.0, delay: 2.0, pathIndex: 1 },
+          { enemy: 'shaman', count: 7, interval: 0.95, delay: 2.4, pathIndex: 0 },
+          { enemy: 'golem', count: 6, interval: 1.4, delay: 3.2, pathIndex: 1 },
+        ],
+      },
+      {
+        title: 'TWIN OBSIDIAN TITANS',
+        bossWarning: true,
+        clearBonus: 340,
+        groups: [
+          { enemy: 'knight', count: 12, interval: 0.6, pathIndex: 0 },
+          { enemy: 'boss_titan', count: 1, interval: 1.0, delay: 2.0, pathIndex: 0 },
+          { enemy: 'shaman', count: 7, interval: 0.95, delay: 2.5, pathIndex: 0 },
+          { enemy: 'boss_titan', count: 1, interval: 1.0, delay: 3.2, pathIndex: 1 },
+          { enemy: 'boss_drake', count: 1, interval: 1.0, delay: 5.5, pathIndex: 1 },
+          { enemy: 'rider', count: 22, interval: 0.34, delay: 6.5, pathIndex: 1 },
+        ],
+      },
+    ],
+  },
 ];
