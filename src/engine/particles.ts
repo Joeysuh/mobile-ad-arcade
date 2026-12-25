@@ -41,13 +41,22 @@ export class EffectsManager {
   burst(
     x: number,
     y: number,
-    color: string,
-    count = 12,
+    colorOrCount: string | number,
+    countOrColors: number | string[] = 12,
     speed = 180,
     radius = 4,
     gravity = 320,
     shape: 'circle' | 'square' = 'circle'
   ) {
+    let count: number;
+    let palette: string[];
+    if (typeof colorOrCount === 'number') {
+      count = colorOrCount;
+      palette = Array.isArray(countOrColors) && countOrColors.length > 0 ? countOrColors : ['#FFFFFF'];
+    } else {
+      count = typeof countOrColors === 'number' ? countOrColors : 12;
+      palette = [colorOrCount];
+    }
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
       const spd = speed * (0.45 + Math.random() * 0.75);
@@ -58,7 +67,7 @@ export class EffectsManager {
         vx: Math.cos(angle) * spd,
         vy: Math.sin(angle) * spd - 35,
         radius: radius * (0.7 + Math.random() * 0.6),
-        color,
+        color: palette[i % palette.length],
         life: maxLife,
         maxLife,
         gravity,
@@ -192,11 +201,20 @@ export class EffectsManager {
     }
   }
 
-  applyShake(ctx: CanvasRenderingContext2D) {
+  getShakeOffset(): { x: number; y: number } {
     if (this.shake > 0.2) {
-      const sx = (Math.random() - 0.5) * this.shake;
-      const sy = (Math.random() - 0.5) * this.shake;
-      ctx.translate(sx, sy);
+      return {
+        x: (Math.random() - 0.5) * this.shake,
+        y: (Math.random() - 0.5) * this.shake,
+      };
+    }
+    return { x: 0, y: 0 };
+  }
+
+  applyShake(ctx: CanvasRenderingContext2D) {
+    const off = this.getShakeOffset();
+    if (off.x !== 0 || off.y !== 0) {
+      ctx.translate(off.x, off.y);
     }
   }
 }

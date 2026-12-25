@@ -35,10 +35,11 @@ const DOCK_H = 44;
 const HEARTS_RECT = { x: 14, y: DOCK_Y, w: 96, h: DOCK_H };
 const GIANT_BTN_RECT = { x: 116, y: DOCK_Y, w: 192, h: DOCK_H };
 const AUTO_BTN_RECT = { x: 314, y: DOCK_Y, w: 92, h: DOCK_H };
+const SURGE_BTN_RECT = { x: 302, y: 552, w: 96, h: 36 };
 
 const MAX_BLUE_MOBS = 220;
 const MAX_RED_MOBS = 140;
-const MAX_LEVEL = 5;
+const MAX_LEVEL = 6;
 
 const GRID_CELL = 28;
 const GRID_COLS = Math.ceil(GAME_W / GRID_CELL);
@@ -439,6 +440,67 @@ const LEVEL_CONFIGS: LevelConfig[] = [
     ],
     redSpeed: 90,
   },
+  // Level 6: CRIMSON DOOMSPIRE (Triple Fortress — Center Armored Citadel + 2 Side Towers + 5 gates + rapid mortars!)
+  {
+    name: 'CRIMSON DOOMSPIRE',
+    fortresses: [
+      {
+        x: 84,
+        y: 136,
+        w: 94,
+        h: 66,
+        hp: 110,
+        armored: true,
+        spawnInterval: 2.9,
+        waveSize: 4,
+        bruteEvery: 2,
+        giantEvery: 4,
+        mortarInterval: 5.4,
+        initialDelay: 1.0,
+      },
+      {
+        x: GAME_W / 2,
+        y: 116,
+        w: 136,
+        h: 78,
+        hp: 260,
+        armored: true,
+        citadel: true,
+        spawnInterval: 2.15,
+        waveSize: 6,
+        bruteEvery: 2,
+        giantEvery: 2,
+        mortarInterval: 3.6,
+        initialDelay: 1.5,
+      },
+      {
+        x: GAME_W - 84,
+        y: 136,
+        w: 94,
+        h: 66,
+        hp: 110,
+        armored: true,
+        spawnInterval: 2.9,
+        waveSize: 4,
+        bruteEvery: 2,
+        giantEvery: 4,
+        mortarInterval: 5.4,
+        initialDelay: 2.2,
+      },
+    ],
+    flankSpawners: [],
+    gates: [
+      { y: 506, w: 92, op: 'mul', value: 2, speed: 128, startRatio: 0.25, dir: 1 },
+      { y: 440, w: 86, op: 'sub', value: 6, speed: 142, startRatio: 0.78, dir: -1 },
+      { y: 372, w: 88, op: 'mul', value: 3, speed: 146, startRatio: 0.35, dir: 1 },
+      { y: 306, w: 84, op: 'div', value: 2, speed: 156, startRatio: 0.75, dir: -1 },
+      { y: 244, w: 84, op: 'mul', value: 4, speed: 168, startRatio: 0.5, dir: 1 },
+    ],
+    obstacles: [
+      { x: GAME_W / 2, y: 406, w: 50, h: 24, kind: 'stone' },
+    ],
+    redSpeed: 96,
+  },
 ];
 
 function createEmptyGrid(): number[][] {
@@ -619,7 +681,18 @@ function createInitialState(
 }
 
 export default function MobCannon(props: GameComponentProps) {
-  const { level, soundEnabled, difficulty, loadout, onHudChange, onWin, onLose, restartSignal } = props;
+  const {
+    level,
+    soundEnabled,
+    difficulty,
+    loadout,
+    paused = false,
+    onConsumeItem,
+    onHudChange,
+    onWin,
+    onLose,
+    restartSignal,
+  } = props;
 
   const hasTwinBarrel = (loadout?.upgrades['mc-twin-barrel'] ?? 0) >= 1;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -627,11 +700,14 @@ export default function MobCannon(props: GameComponentProps) {
   const stateRef = useRef<GameState>(createInitialState(level, false, difficulty, hasTwinBarrel));
 
   // Keep latest callbacks & loadout in refs so RAF loop never restarts unnecessarily
-  const callbacksRef = useRef({ onHudChange, onWin, onLose });
-  callbacksRef.current = { onHudChange, onWin, onLose };
+  const callbacksRef = useRef({ onHudChange, onWin, onLose, onConsumeItem });
+  callbacksRef.current = { onHudChange, onWin, onLose, onConsumeItem };
 
   const loadoutRef = useRef(loadout);
   loadoutRef.current = loadout;
+
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   // Sync sound setting
   useEffect(() => {
@@ -805,9 +881,19 @@ export default function MobCannon(props: GameComponentProps) {
       const trailSkin = loadoutRef.current?.trailSkin ?? getTrailSkin();
       const muzzleY = CANNON_Y - 34;
       spawnBlueMob(st, st.cannonX, muzzleY, 0, true);
+      const isSwarmFrenzy = st.blueMobs.length >= 18;
+      if (isSwarmFrenzy) {
+        // OVERCHARGED SWARM FRENZY ESCORT!
+        for (let e = -2; e <= 2; e++) {
+          if (e === 0) continue;
+          spawnBlueMob(st, st.cannonX + e * 11, muzzleY + 6, e * 24, false);
+        }
+        st.score += 220;
+        audio.playCrit();
+      }
       st.cannonRecoil = 1.65;
       st.muzzleFlash = 1.6;
-      fx.addShake(8);
+      fx.addShake(isSwarmFrenzy ? 11 : 8);
       fx.ring(st.cannonX, muzzleY, trailSkin.primary, 16);
       fx.ring(st.cannonX, muzzleY, '#FACC15', 12);
       for (let c = 0; c < trailSkin.colors.length; c++) {
@@ -821,7 +907,14 @@ export default function MobCannon(props: GameComponentProps) {
           180
         );
       }
-      fx.popup(st.cannonX, muzzleY - 20, '⚡ GIANT!', '#FDE047', 1.35, '#78350F');
+      fx.popup(
+        st.cannonX,
+        muzzleY - 20,
+        isSwarmFrenzy ? '🔥 FRENZY GIANT +4!' : '⚡ GIANT!',
+        '#FDE047',
+        1.35,
+        '#78350F'
+      );
       audio.playExplosion();
       audio.playGatePositive();
       pushHud(st, true);
@@ -1529,7 +1622,8 @@ export default function MobCannon(props: GameComponentProps) {
           st.redMobs.splice(i, 1);
 
           if (st.shieldInvuln <= 0) {
-            st.shieldHp = Math.max(0, st.shieldHp - 1);
+            const dmgHearts = wasGiant && st.difficulty !== 'normal' ? 2 : 1;
+            st.shieldHp = Math.max(0, st.shieldHp - dmgHearts);
             st.shieldInvuln = 0.75;
             st.shieldShake = 1;
             st.breachFlash = 1;
@@ -2935,11 +3029,65 @@ export default function MobCannon(props: GameComponentProps) {
       }
 
       drawBottomDock(ctx, st);
+
+      // Orbital Swarm Surge Consumable Pill (visible when playing and owned or ready)
+      const surgesLeft = loadoutRef.current?.consumables['mc-swarm-surge'] ?? 0;
+      if (st.phase === 'playing' && surgesLeft > 0) {
+        drawGlossyPill(
+          ctx,
+          SURGE_BTN_RECT.x,
+          SURGE_BTN_RECT.y,
+          SURGE_BTN_RECT.w,
+          SURGE_BTN_RECT.h,
+          12,
+          '#06B6D4',
+          '#0E7490',
+          '#A5F3FC'
+        );
+        drawOutlinedText(
+          ctx,
+          `🌊 SURGE (${surgesLeft})`,
+          SURGE_BTN_RECT.x + SURGE_BTN_RECT.w / 2,
+          SURGE_BTN_RECT.y + SURGE_BTN_RECT.h / 2,
+          11,
+          '#FFFFFF',
+          '#083344',
+          2.6
+        );
+      }
+
       drawReadyOverlay(ctx, st);
+    };
+
+    const launchSwarmSurge = (st: GameState) => {
+      if (st.phase !== 'playing') return;
+      const surgesLeft = loadoutRef.current?.consumables['mc-swarm-surge'] ?? 0;
+      if (surgesLeft <= 0) {
+        audio.playGateNegative();
+        fx.popup(GAME_W / 2, 480, 'BUY SURGE IN SHOP!', '#FACC15', 0.95);
+        return;
+      }
+      callbacksRef.current.onConsumeItem?.('mc-swarm-surge');
+      const trailSkin = loadoutRef.current?.trailSkin ?? getTrailSkin();
+      // Spawn 2 Giant Champions + 14 rapid blue mobs across the cannon lane!
+      spawnBlueMob(st, st.cannonX - 24, CANNON_Y - 38, -28, true);
+      spawnBlueMob(st, st.cannonX + 24, CANNON_Y - 38, 28, true);
+      for (let i = 0; i < 14; i++) {
+        const offset = (i - 6.5) * 14;
+        spawnBlueMob(st, st.cannonX + offset, CANNON_Y - 26 - (i % 3) * 10, offset * 0.4, false);
+      }
+      fx.addShake(11);
+      fx.ring(st.cannonX, CANNON_Y - 30, '#22D3EE', 24);
+      fx.burst(st.cannonX, CANNON_Y - 30, trailSkin.primary, 20, 230, 4.5, 160);
+      fx.popup(GAME_W / 2, 440, '🌊 SWARM SURGE! 🌊', '#67E8F9', 1.35, '#083344');
+      audio.playExplosion();
+      audio.playUpgrade();
+      pushHud(st, true);
     };
 
     // Keyboard controls
     const onKeyDown = (e: KeyboardEvent) => {
+      if (pausedRef.current) return;
       const st = stateRef.current;
       if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         audio.unlock();
@@ -2958,6 +3106,9 @@ export default function MobCannon(props: GameComponentProps) {
       } else if (e.key === 'Shift' || e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp' || e.key === 'Enter') {
         audio.unlock();
         launchGiantChampion(st);
+      } else if (e.key === 'q' || e.key === 'Q' || e.key === 'e' || e.key === 'E') {
+        audio.unlock();
+        launchSwarmSurge(st);
       }
     };
 
@@ -2982,7 +3133,9 @@ export default function MobCannon(props: GameComponentProps) {
     const loop = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
-      update(dt);
+      if (!pausedRef.current) {
+        update(dt);
+      }
       render();
       rafId = requestAnimationFrame(loop);
     };
@@ -3042,13 +3195,76 @@ export default function MobCannon(props: GameComponentProps) {
     audio.playGatePositive();
   };
 
+  const triggerSurgeFromPointer = (st: GameState) => {
+    const surgesLeft = loadoutRef.current?.consumables['mc-swarm-surge'] ?? 0;
+    if (st.phase !== 'playing' || surgesLeft <= 0) return;
+    callbacksRef.current.onConsumeItem?.('mc-swarm-surge');
+    const trailSkin = loadoutRef.current?.trailSkin ?? getTrailSkin();
+    [-24, 24].forEach((dx) => {
+      st.blueMobs.push({
+        id: st.nextEntityId++,
+        x: clamp(st.cannonX + dx, ARENA_LEFT + 20, ARENA_RIGHT - 20),
+        y: CANNON_Y - 38,
+        vx: dx,
+        vy: -142,
+        radius: 18,
+        hp: 12,
+        maxHp: 12,
+        fortressDmg: 10,
+        isGiant: true,
+        isSuper: false,
+        bobPhase: Math.random() * Math.PI * 2,
+        passedGateIds: new Set<number>(),
+        hitFlash: 0,
+        spawnScale: 0.35,
+      });
+    });
+    for (let i = 0; i < 14; i++) {
+      const offset = (i - 6.5) * 14;
+      st.blueMobs.push({
+        id: st.nextEntityId++,
+        x: clamp(st.cannonX + offset, ARENA_LEFT + 12, ARENA_RIGHT - 12),
+        y: CANNON_Y - 26 - (i % 3) * 10,
+        vx: offset * 0.4,
+        vy: -184,
+        radius: 7.5,
+        hp: 1,
+        maxHp: 1,
+        fortressDmg: 1,
+        isGiant: false,
+        isSuper: false,
+        bobPhase: Math.random() * Math.PI * 2,
+        passedGateIds: new Set<number>(),
+        hitFlash: 0,
+        spawnScale: 0.35,
+      });
+    }
+    fxRef.current.addShake(11);
+    fxRef.current.ring(st.cannonX, CANNON_Y - 30, '#22D3EE', 24);
+    fxRef.current.burst(st.cannonX, CANNON_Y - 30, trailSkin.primary, 20, 230, 4.5, 160);
+    fxRef.current.popup(GAME_W / 2, 440, '🌊 SWARM SURGE! 🌊', '#67E8F9', 1.35, '#083344');
+    audio.playExplosion();
+    audio.playUpgrade();
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pausedRef.current) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     audio.unlock();
     const pos = clientToLogical(canvas, e.clientX, e.clientY, GAME_W, GAME_H);
     const st = stateRef.current;
     if (st.phase === 'won' || st.phase === 'lost') return;
+
+    // 0. Check SURGE consumable button
+    if (
+      st.phase === 'playing' &&
+      (loadoutRef.current?.consumables['mc-swarm-surge'] ?? 0) > 0 &&
+      pointInRect(pos.x, pos.y, SURGE_BTN_RECT)
+    ) {
+      triggerSurgeFromPointer(st);
+      return;
+    }
 
     // 1. Check AUTO-FIRE pill
     if (pointInRect(pos.x, pos.y, AUTO_BTN_RECT)) {

@@ -1,0 +1,1247 @@
+/* Kingshot 3D: Grand Defense — Royal Glassmorphism Tactical HUD */
+
+.ks3d-stage {
+  position: relative;
+  width: min(100cqw, calc(100cqh * 420 / 740));
+  height: min(100cqh, calc(100cqw * 740 / 420));
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  background: radial-gradient(circle at 50% 35%, #172540 0%, #090e1f 100%);
+  font-family: 'Fredoka', 'Inter', system-ui, -apple-system, sans-serif;
+  box-sizing: border-box;
+}
+
+.ks3d-stage *,
+.ks3d-stage *::before,
+.ks3d-stage *::after {
+  box-sizing: border-box;
+}
+
+.ks3d-canvas-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.ks3d-canvas-host canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+
+.ks-hud-root {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* =========================================================================
+   World-projected 3D-to-2D Labels (Plot tags, Floating numbers, Shout bubble)
+   ========================================================================= */
+.ks-world-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ks-plot-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5px;
+  max-width: 106px;
+  padding: 2px 6px;
+  border-radius: 9px;
+  background: rgba(12, 18, 34, 0.86);
+  border: 1.5px solid rgba(250, 204, 21, 0.58);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(3px);
+  color: #fef9c3;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.ks-plot-tag:hover {
+  transform: translate(-50%, -106%) scale(1.06);
+  border-color: #fde047;
+}
+
+.ks-plot-tag.affordable {
+  border-color: #4ade80;
+  background: rgba(10, 34, 22, 0.92);
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.42), 0 3px 8px rgba(0, 0, 0, 0.52);
+  animation: ksPlotReady 2.1s infinite ease-in-out;
+}
+
+@keyframes ksPlotReady {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(74, 222, 128, 0.34), 0 3px 8px rgba(0, 0, 0, 0.52);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(74, 222, 128, 0.65), 0 3px 10px rgba(0, 0, 0, 0.52);
+  }
+}
+
+.ks-plot-tag.selected {
+  border-color: #38bdf8;
+  background: rgba(10, 32, 54, 0.95);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.62);
+  transform: translate(-50%, -108%) scale(1.08);
+  animation: none;
+}
+
+.ks-plot-tag.stronghold {
+  border-color: #f59e0b;
+  background: rgba(38, 22, 8, 0.92);
+}
+
+.ks-plot-tag.maxed {
+  border-color: rgba(250, 204, 21, 0.45);
+  background: rgba(24, 20, 12, 0.78);
+  color: #fde047;
+}
+
+.ks-plot-tag-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ks-plot-pour-track {
+  width: 100%;
+  min-width: 34px;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.ks-plot-pour-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #facc15, #4ade80);
+}
+
+/* Unit / Boss Floating HP Bars in 3D Space */
+.ks-unit-hp {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  width: 28px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(8, 12, 24, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.ks-unit-hp.hero {
+  width: 34px;
+  height: 5px;
+  border-color: rgba(56, 189, 248, 0.85);
+}
+
+.ks-unit-hp.boss {
+  width: 48px;
+  height: 6px;
+  border-color: rgba(250, 204, 21, 0.9);
+}
+
+.ks-unit-hp-fill {
+  height: 100%;
+  transition: width 0.08s linear;
+}
+
+/* Floating Damage / CRIT / +GOLD / Emote Shout Bubbles */
+.ks-float-pop {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow:
+    0 1.5px 0 rgba(0, 0, 0, 0.92),
+    0 -1px 0 rgba(0, 0, 0, 0.75),
+    1.5px 0 0 rgba(0, 0, 0, 0.85),
+    -1.5px 0 0 rgba(0, 0, 0, 0.85);
+  letter-spacing: 0.02em;
+}
+
+.ks-float-pop.crit {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.75));
+}
+
+.ks-float-pop.gold {
+  font-size: 12px;
+  color: #fde047;
+}
+
+.ks-float-pop.dmg {
+  font-size: 11px;
+}
+
+.ks-float-pop.heal {
+  font-size: 11.5px;
+  color: #4ade80;
+}
+
+.ks-float-pop.status {
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.ks-shout-bubble {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef08a 100%);
+  border: 2px solid #b45309;
+  color: #451a03;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  animation: ksShoutPop 0.25s cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.ks-shout-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid #b45309;
+}
+
+@keyframes ksShoutPop {
+  0% {
+    transform: translate(-50%, -80%) scale(0.5);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, -100%) scale(1);
+    opacity: 1;
+  }
+}
+
+/* =========================================================================
+   Top HUD Bar — STRICTLY below y = 38px (top: 40px) to clear .game-badge-float
+   ========================================================================= */
+.ks-top-stack {
+  position: absolute;
+  top: 40px;
+  left: 6px;
+  right: 6px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.ks-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.ks-pill-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.ks-glass-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(20, 29, 52, 0.9) 0%, rgba(10, 15, 30, 0.94) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(5px);
+  color: #f8fafc;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ks-gold-pill {
+  border-color: rgba(250, 204, 21, 0.78);
+  color: #fde047;
+  background: linear-gradient(180deg, rgba(58, 42, 10, 0.92) 0%, rgba(28, 20, 6, 0.95) 100%);
+}
+
+.ks-base-pill {
+  gap: 4px;
+  border-color: rgba(96, 165, 250, 0.65);
+  padding: 0 7px;
+}
+
+.ks-base-pill.shielded {
+  border-color: #facc15;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.65);
+}
+
+.ks-base-hp-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+}
+
+.ks-base-hp-text {
+  font-size: 8.8px;
+  font-weight: 800;
+  color: #e2e8f0;
+  line-height: 1;
+}
+
+.ks-base-hp-bar {
+  width: 46px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.ks-base-hp-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #22c55e, #4ade80);
+  transition: width 0.15s ease;
+}
+
+.ks-base-hp-fill.warn {
+  background: linear-gradient(90deg, #f59e0b, #facc15);
+}
+
+.ks-base-hp-fill.danger {
+  background: linear-gradient(90deg, #dc2626, #f87171);
+}
+
+.ks-wave-pill {
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #fecaca;
+}
+
+.ks-endless-btn {
+  cursor: pointer;
+  border: 1.5px solid rgba(148, 163, 184, 0.48);
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.95) 100%);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 0 6.5px;
+  height: 28px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  pointer-events: auto;
+  transition: all 0.14s ease;
+}
+
+.ks-endless-btn:hover {
+  border-color: #f97316;
+  color: #fff;
+}
+
+.ks-endless-btn.active {
+  border-color: #fb923c;
+  background: linear-gradient(180deg, #ea580c 0%, #9a3412 100%);
+  color: #fff7ed;
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.65);
+}
+
+/* =========================================================================
+   Second Utility Row: Emote [E], Rally [T], Heroes | Zoom, Speed
+   ========================================================================= */
+.ks-util-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.ks-util-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 6.5px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.ks-util-btn:active {
+  transform: scale(0.94);
+}
+
+.ks-util-btn.emote-ready {
+  border-color: #facc15;
+  background: linear-gradient(180deg, rgba(120, 53, 15, 0.9) 0%, rgba(69, 26, 3, 0.92) 100%);
+  color: #fef08a;
+}
+
+.ks-util-btn.emote-active {
+  border-color: #fde047;
+  background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.75);
+}
+
+.ks-util-btn.rally-follow {
+  border-color: #38bdf8;
+  background: rgba(12, 74, 110, 0.9);
+  color: #e0f2fe;
+}
+
+.ks-util-btn.rally-guard {
+  border-color: #4ade80;
+  background: rgba(20, 83, 45, 0.88);
+  color: #dcfce7;
+}
+
+.ks-util-btn.speed-fast {
+  border-color: #c084fc;
+  background: rgba(88, 28, 135, 0.9);
+  color: #f3e8ff;
+}
+
+.ks-util-btn.zoom-in {
+  border-color: #38bdf8;
+  background: rgba(14, 116, 144, 0.88);
+  color: #ecfeff;
+}
+
+.ks-hotkey-chip {
+  font-size: 8.5px;
+  font-weight: 900;
+  padding: 1px 3.5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fde047;
+}
+
+/* Recruited Heroes + Active Decrees Mini Strip */
+.ks-roster-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.ks-hero-chips,
+.ks-decree-chips {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.ks-hero-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.ks-hero-chip.dead {
+  opacity: 0.45;
+  filter: grayscale(0.8);
+}
+
+.ks-hero-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.ks-decree-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1.5px 5px;
+  border-radius: 6px;
+  background: rgba(69, 26, 3, 0.85);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fef08a;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+/* =========================================================================
+   Boss HP Bar
+   ========================================================================= */
+.ks-boss-bar-wrap {
+  width: 92%;
+  max-width: 350px;
+  margin: 2px auto 0;
+  padding: 5px 10px 6px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(55, 10, 16, 0.92) 0%, rgba(24, 6, 12, 0.95) 100%);
+  border: 1.5px solid rgba(248, 113, 113, 0.82);
+  box-shadow: 0 4px 16px rgba(185, 28, 28, 0.55);
+  pointer-events: none;
+}
+
+.ks-boss-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #fecaca;
+  margin-bottom: 3px;
+}
+
+.ks-boss-title {
+  color: #fde047;
+  letter-spacing: 0.03em;
+}
+
+.ks-boss-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.ks-boss-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #dc2626 0%, #f97316 55%, #facc15 100%);
+  transition: width 0.12s linear;
+}
+
+/* =========================================================================
+   Call Wave Early Pill + Threat Warnings
+   ========================================================================= */
+.ks-wave-call-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  pointer-events: none;
+}
+
+.ks-call-wave-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: calc(100% - 8px);
+  padding: 5.5px 12px;
+  border-radius: 999px;
+  border: 2px solid #fef08a;
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+  color: #fff;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  animation: ksPulseGlow 1.6s infinite ease-in-out;
+}
+
+.ks-call-wave-btn:active {
+  transform: scale(0.95);
+}
+
+@keyframes ksPulseGlow {
+  0%, 100% {
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.5);
+  }
+  50% {
+    box-shadow: 0 4px 20px rgba(250, 204, 21, 0.85);
+  }
+}
+
+.ks-threat-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.ks-threat-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #e2e8f0;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.ks-threat-tag.air {
+  border-color: #c084fc;
+  color: #e9d5ff;
+  background: rgba(59, 7, 100, 0.85);
+}
+
+.ks-threat-tag.siege {
+  border-color: #fb923c;
+  color: #ffedd5;
+  background: rgba(124, 45, 18, 0.85);
+}
+
+/* =========================================================================
+   Center Event Banner
+   ========================================================================= */
+.ks-banner {
+  position: absolute;
+  top: 28%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  pointer-events: none;
+  max-width: calc(100% - 20px);
+  padding: 5px 14px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.2) 0%, rgba(15, 23, 42, 0.92) 15%, rgba(15, 23, 42, 0.92) 85%, rgba(15, 23, 42, 0.2) 100%);
+  border-top: 2px solid #facc15;
+  border-bottom: 2px solid #facc15;
+  color: #fef08a;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  text-align: center;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  white-space: normal;
+  word-break: break-word;
+  animation: ksBannerIn 0.25s ease-out;
+}
+
+@keyframes ksBannerIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* =========================================================================
+   Selected Plot Quick-Build / Upgrade Card
+   ========================================================================= */
+.ks-selected-card {
+  position: absolute;
+  bottom: 94px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(18, 28, 52, 0.96) 0%, rgba(10, 16, 32, 0.98) 100%);
+  border: 1.5px solid #38bdf8;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.58);
+  max-width: calc(100% - 12px);
+}
+
+.ks-selected-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ks-selected-title {
+  font-size: 11px;
+  font-weight: 900;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ks-selected-sub {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ks-selected-action {
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1.5px solid #4ade80;
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+  color: #fff;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.ks-selected-action:disabled {
+  opacity: 0.5;
+  border-color: #64748b;
+  background: #334155;
+  cursor: not-allowed;
+}
+
+.ks-selected-close {
+  cursor: pointer;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+}
+
+/* =========================================================================
+   Governor Compact Status + Bottom Tactical Skill Bar
+   ========================================================================= */
+.ks-bottom-dock {
+  position: absolute;
+  bottom: 7px;
+  left: 6px;
+  right: 6px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.ks-gov-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.ks-gov-hp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(12, 18, 34, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.ks-gov-hp-track {
+  width: 56px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.ks-gov-hp-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #38bdf8, #4ade80);
+  transition: width 0.12s ease;
+}
+
+.ks-clump-pill {
+  padding: 2.5px 8px;
+  border-radius: 999px;
+  background: rgba(124, 45, 18, 0.9);
+  border: 1px solid #fb923c;
+  color: #ffedd5;
+  font-size: 9.5px;
+  font-weight: 900;
+}
+
+.ks-skill-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+  pointer-events: none;
+}
+
+.ks-skill-btn {
+  pointer-events: auto;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  height: 54px;
+  padding: 3px 3px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(24, 36, 66, 0.92) 0%, rgba(12, 18, 36, 0.96) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  color: #f8fafc;
+  font-family: inherit;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.1s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ks-skill-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.ks-skill-btn.ready {
+  border-color: #facc15;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.35), 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.ks-skill-btn.active {
+  border-color: #4ade80;
+  background: linear-gradient(180deg, rgba(21, 128, 61, 0.92) 0%, rgba(10, 56, 28, 0.96) 100%);
+  box-shadow: 0 0 14px rgba(74, 222, 128, 0.6);
+}
+
+.ks-skill-btn.locked {
+  opacity: 0.56;
+  border-color: rgba(148, 163, 184, 0.25);
+  cursor: not-allowed;
+}
+
+.ks-skill-btn.cooling {
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.ks-skill-cd-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(2, 6, 23, 0.68);
+  pointer-events: none;
+}
+
+.ks-skill-icon {
+  position: relative;
+  z-index: 2;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.ks-skill-label {
+  position: relative;
+  z-index: 2;
+  max-width: 100%;
+  font-size: 8.6px;
+  font-weight: 900;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ks-skill-key {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  z-index: 2;
+  font-size: 7.5px;
+  font-weight: 900;
+  padding: 0.5px 3.5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fde047;
+}
+
+.ks-skill-charge {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  z-index: 2;
+  font-size: 8.5px;
+  font-weight: 900;
+  padding: 0.5px 4px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #1c1917;
+}
+
+.ks-skill-cd-text {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fef08a;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+/* =========================================================================
+   Virtual Joystick Visual Overlay
+   ========================================================================= */
+.ks-joystick-ring {
+  position: absolute;
+  width: 84px;
+  height: 84px;
+  margin-left: -42px;
+  margin-top: -42px;
+  border-radius: 50%;
+  border: 2px solid rgba(250, 204, 21, 0.55);
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.14) 0%, rgba(15, 23, 42, 0.25) 100%);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.ks-joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  margin-left: -17px;
+  margin-top: -17px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fef08a 0%, #f59e0b 100%);
+  border: 2px solid #fffbeb;
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.65);
+}
+
+/* =========================================================================
+   Interactive Choice Modals (4-Tower Picker, Specs, Barracks, Heroes, Decrees)
+   ========================================================================= */
+.ks-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 46px 10px 14px;
+  background: rgba(5, 10, 22, 0.74);
+  backdrop-filter: blur(4px);
+  animation: ksFadeIn 0.16s ease-out;
+}
+
+@keyframes ksFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.ks-modal-panel {
+  width: 100%;
+  max-width: 386px;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-radius: 18px;
+  padding: 12px 11px 11px;
+  background: linear-gradient(180deg, #1b2847 0%, #0d1428 100%);
+  border: 2px solid #f59e0b;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+}
+
+.ks-modal-panel.decree-mode {
+  background: linear-gradient(180deg, #2d1b0c 0%, #160c05 100%);
+  border-color: #facc15;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75), 0 0 24px rgba(250, 204, 21, 0.28);
+}
+
+.ks-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.ks-modal-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #fde047;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+}
+
+.ks-modal-sub {
+  font-size: 10px;
+  font-weight: 600;
+  color: #cbd5e1;
+  margin-top: 2px;
+  line-height: 1.25;
+}
+
+.ks-modal-close {
+  cursor: pointer;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+}
+
+.ks-modal-grid {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+}
+
+.ks-modal-grid.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Balance 3-card modals (Hero Recruit / Altar Picker) so card #3 spans symmetrically */
+.ks-modal-grid.cols-2 > .ks-choice-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.ks-modal-grid.cols-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ks-choice-card {
+  cursor: pointer;
+  text-align: left;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3.5px;
+  min-width: 0;
+  width: 100%;
+  padding: 9px 8.5px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, rgba(30, 44, 78, 0.92) 0%, rgba(16, 24, 44, 0.97) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+  font-family: inherit;
+  overflow-wrap: break-word;
+  transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ks-choice-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #fde047;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+.ks-choice-card:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ks-choice-card:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* Dawn Royal Decree Parchment Cards */
+.ks-choice-card.decree-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  padding: 9.5px 10px;
+  background: linear-gradient(135deg, #3b2410 0%, #1e1208 100%);
+  border-width: 2px;
+}
+
+.ks-choice-card.rarity-common {
+  border-color: #94a3b8;
+}
+
+.ks-choice-card.rarity-rare {
+  border-color: #38bdf8;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.24);
+}
+
+.ks-choice-card.rarity-epic {
+  border-color: #c084fc;
+  box-shadow: 0 0 14px rgba(192, 132, 252, 0.3);
+}
+
+.ks-choice-card.rarity-mythic {
+  border-color: #facc15;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.42);
+}
+
+.ks-choice-icon-wrap {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.ks-choice-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ks-choice-badge {
+  font-size: 8px;
+  font-weight: 900;
+  padding: 2px 5.5px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: #0f172a;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ks-choice-name {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #fff;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.ks-choice-desc {
+  font-size: 9.8px;
+  font-weight: 600;
+  color: #cbd5e1;
+  line-height: 1.24;
+}
+
+.ks-choice-cost {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #fde047;
+}
+
+/* =========================================================================
+   WebGL Context Lost Graceful Fallback
+   ========================================================================= */
+.ks-webgl-lost {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  background: rgba(9, 14, 31, 0.92);
+  color: #f8fafc;
+  text-align: center;
+}
+
+.ks-webgl-lost-btn {
+  cursor: pointer;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 2px solid #facc15;
+  background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 900;
+}
